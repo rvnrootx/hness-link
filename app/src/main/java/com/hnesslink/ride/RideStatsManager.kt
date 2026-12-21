@@ -211,6 +211,39 @@ class RideStatsManager(
     // Settings and reminders
     // ---------------------------------------------------------------------
 
+    /** Loads the GPS track for one trip from the database. */
+    fun trackFor(tripId: Long): List<TrackPoint> = loadTrack(tripId)
+
+    /** Deletes one trip and its track points. */
+    fun deleteTrip(tripId: Long) {
+        try {
+            val dbw = db.writableDatabase
+            dbw.delete("track_points", "trip_id = ?", arrayOf(tripId.toString()))
+            dbw.delete("trips", "id = ?", arrayOf(tripId.toString()))
+        } catch (_: Exception) {
+            // Keep the in-memory list if the delete fails.
+        }
+        val trips = loadTrips()
+        val totalMeters = trips.sumOf { it.distanceMeters.toDouble() }.toFloat()
+        _state.update {
+            it.copy(trips = trips, totalKm = totalMeters / 1000f)
+        }
+        checkReminders(announce = false)
+    }
+
+    /** Removes every stored trip and track point. */
+    fun clearAllTrips() {
+        try {
+            val dbw = db.writableDatabase
+            dbw.delete("track_points", null, null)
+            dbw.delete("trips", null, null)
+        } catch (_: Exception) {
+            // Keep the in-memory list if the delete fails.
+        }
+        _state.update { it.copy(trips = emptyList(), totalKm = 0f) }
+        checkReminders(announce = false)
+    }
+
     fun updateSettings(kmPerLitre: Float, oilKm: Int, chainKm: Int, brakesKm: Int) {
         val current = _state.value.settings
         val updated = current.copy(

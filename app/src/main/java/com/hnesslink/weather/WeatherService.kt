@@ -94,6 +94,7 @@ class WeatherService(
             "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f" +
                 "&current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m" +
                 "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+                "&hourly=temperature_2m&forecast_days=1" +
                 "&timezone=auto",
             lat,
             lon,
@@ -115,6 +116,12 @@ class WeatherService(
                     ?.jsonPrimitive?.doubleOrNull
                 val precip = daily?.get("precipitation_probability_max")?.jsonArray?.firstOrNull()
                     ?.jsonPrimitive?.intOrNull
+                val hourly = try {
+                    root["hourly"]?.jsonObject?.get("temperature_2m")?.jsonArray
+                        ?.mapNotNull { it.jsonPrimitive.doubleOrNull }
+                } catch (_: Exception) {
+                    null
+                } ?: emptyList()
                 Weather(
                     temperatureC = temperature,
                     condition = conditionText(code),
@@ -125,6 +132,7 @@ class WeatherService(
                     minTempC = minTemp,
                     precipitationChancePercent = precip,
                     fetchedAtMs = nowMs,
+                    hourlyTempsC = hourly,
                 )
             } catch (_: Exception) {
                 null

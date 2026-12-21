@@ -133,7 +133,7 @@ class CrashDetector(
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val core = CrashDetectorCore()
+    private var core = CrashDetectorCore()
     private val sensorThread = HandlerThread("HnessLinkCrash").apply { start() }
     private val sensorHandler = Handler(sensorThread.looper)
     private val sensorManager =
@@ -275,6 +275,11 @@ class CrashDetector(
             log(LogDirection.ERROR, "Crash detection unavailable: this phone has no accelerometer.")
             return
         }
+        val sensitivity = settings.state.value.crashSensitivity
+        core = CrashDetectorCore(
+            gThreshold = sensitivity.gThreshold,
+            angleThresholdDeg = sensitivity.angleThresholdDeg,
+        )
         core.reset()
         gravitySeeded = false
         pendingLinearG = 0.0

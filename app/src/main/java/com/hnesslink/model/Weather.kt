@@ -11,4 +11,6 @@ data class Weather(
     val minTempC: Double? = null,
     val precipitationChancePercent: Int? = null,
     val fetchedAtMs: Long = 0L,
+    /** Hourly temperatures in Celsius for the next hours (Open-Meteo hourly). */
+    val hourlyTempsC: List<Double> = emptyList(),
 )

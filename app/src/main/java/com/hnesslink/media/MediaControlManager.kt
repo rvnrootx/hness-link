@@ -31,6 +31,7 @@ fun interface ActiveSessionSource {
 interface MediaTransport {
     val packageName: String
     val title: String?
+    val artist: String? get() = null
     val isPlaying: Boolean
     var onChanged: (() -> Unit)?
     fun play()
@@ -44,6 +45,7 @@ data class MediaControlState(
     val activePackage: String? = null,
     val title: String? = null,
     val playing: Boolean = false,
+    val artist: String? = null,
 )
 
 /**
@@ -73,6 +75,10 @@ class MediaControlManager(
 
     private val _state = MutableStateFlow(MediaControlState())
     val state: StateFlow<MediaControlState> = _state.asStateFlow()
+
+    /** Preferred player package. When null or not active, any active session is used. */
+    @Volatile
+    var preferredPackage: String? = null
 
     private var transport: MediaTransport? = null
     private var started = false
@@ -127,11 +133,15 @@ class MediaControlManager(
         noSessionLogged = false
 
         val current = transport
+        val preferred = preferredPackage?.takeIf { it.isNotBlank() }
         val keep = current != null &&
-            handles.any { it.packageName.isNotBlank() && it.packageName == current.packageName }
+            handles.any { it.packageName.isNotBlank() && it.packageName == current.packageName } &&
+            (preferred == null || current.packageName == preferred || handles.none { it.packageName == preferred })
         if (!keep) {
             releaseTransportLocked()
-            val handle = handles.firstOrNull { it.packageName.isNotBlank() } ?: handles.first()
+            val handle = handles.firstOrNull { preferred != null && it.packageName == preferred }
+                ?: handles.firstOrNull { it.packageName.isNotBlank() }
+                ?: handles.first()
             val created = try {
                 transportFactory(handle)
             } catch (e: Exception) {
@@ -211,6 +221,7 @@ class MediaControlManager(
                 activePackage = t.packageName.ifBlank { null },
                 title = t.title,
                 playing = t.isPlaying,
+                artist = t.artist,
             )
         }
     }
@@ -315,6 +326,10 @@ private class MediaControllerTransport(
 
     override val title: String?
         get() = controller.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
+
+    override val artist: String?
+        get() = controller.metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+            ?: controller.metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
 
     override val isPlaying: Boolean
         get() = controller.playbackState?.state == PlaybackState.STATE_PLAYING

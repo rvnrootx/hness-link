@@ -56,6 +56,17 @@ class RiderAssistant(context: Context) {
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var speechRate: Float = 1.0f
+
+    /** Voice speed set in Settings (0.5x to 2.0x). */
+    fun setSpeechRate(rate: Float) {
+        speechRate = rate.coerceIn(0.5f, 2.0f)
+        try {
+            tts?.setSpeechRate(speechRate)
+        } catch (_: Exception) {
+            // Engine not ready.
+        }
+    }
     private val pendingSpeech = ArrayDeque<String>()
     private var lastAnnounced: String? = null
 
@@ -102,6 +113,11 @@ class RiderAssistant(context: Context) {
                         // Keep the default engine language.
                     }
                     ttsReady = true
+                    try {
+                        tts?.setSpeechRate(speechRate)
+                    } catch (_: Exception) {
+                        // Keep default rate.
+                    }
                     while (pendingSpeech.isNotEmpty()) {
                         try {
                             tts?.speak(pendingSpeech.removeFirst(), TextToSpeech.QUEUE_ADD, null, "hnesslink")

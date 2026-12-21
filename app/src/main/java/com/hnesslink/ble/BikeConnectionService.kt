@@ -15,6 +15,9 @@ import com.hnesslink.HnessLinkApp
 import com.hnesslink.MainActivity
 import com.hnesslink.R
 import com.hnesslink.util.Logger
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Keeps the process alive while a bike session is active.
@@ -29,6 +32,7 @@ class BikeConnectionService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        _running.value = true
         createNotificationChannel()
         // MediaController lives in the foreground service so it survives screen-off.
         HnessLinkApp.from(this).mediaControl.start()
@@ -42,6 +46,7 @@ class BikeConnectionService : Service() {
     }
 
     override fun onDestroy() {
+        _running.value = false
         HnessLinkApp.from(this).mediaControl.stop()
         Logger.info("Foreground service stopped.")
         releaseWakeLock()
@@ -107,5 +112,10 @@ class BikeConnectionService : Service() {
     companion object {
         private const val CHANNEL_ID = "hnesslink_bike_connection"
         private const val NOTIFICATION_ID = 41
+
+        private val _running = MutableStateFlow(false)
+
+        /** True while the foreground bike-link service is running. */
+        val running: StateFlow<Boolean> = _running.asStateFlow()
     }
 }

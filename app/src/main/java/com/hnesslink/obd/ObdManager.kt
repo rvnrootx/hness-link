@@ -66,6 +66,10 @@ class ObdManager(
     private val _state = MutableStateFlow(ObdState())
     val state: StateFlow<ObdState> = _state.asStateFlow()
 
+    /** Live data poll interval. Set from Settings (1s, 2s or 5s). */
+    @Volatile
+    var pollIntervalMs: Long = 500L
+
     /** Paired Bluetooth devices. Pair the ELM327 in Android settings first (PIN usually 1234). */
     fun listPairedDevices(): List<ObdDevice> {
         if (!BlePermissions.hasBle(context)) {
@@ -176,7 +180,7 @@ class ObdManager(
             transport = link
             poller = ObdPoller(
                 link = link,
-                intervalMs = 500L,
+                intervalMs = pollIntervalMs,
                 mutex = mutex,
                 onFailure = { onLinkLost() },
             )
