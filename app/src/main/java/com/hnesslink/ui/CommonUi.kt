@@ -1,31 +1,21 @@
 package com.hnesslink.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -35,165 +25,233 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.hnesslink.R
 import com.hnesslink.ui.theme.HnessColors
 
-/** Shared 12dp rounded card with subtle elevation. */
+/** Round dark icon button, like the back and menu buttons in RoadSync. */
 @Composable
-fun HnessCard(
+fun RsCircleButton(
+    onClick: () -> Unit,
+    contentDescription: String,
     modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit,
+    size: Int = 56,
+    iconSize: Int = 28,
+    content: @Composable () -> Unit,
 ) {
-    val base = modifier.fillMaxWidth()
-    val shaped = base.clip(RoundedCornerShape(12.dp))
-    Card(
-        modifier = if (onClick != null) shaped.clickable(onClick = onClick) else shaped,
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            content = content,
-        )
-    }
-}
-
-@Composable
-fun CardHeader(title: String, iconRes: Int? = null, trailing: (@Composable RowScope.() -> Unit)? = null) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (iconRes != null) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                tint = HnessColors.Red,
-                modifier = Modifier.size(22.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        trailing?.invoke(this)
-    }
-}
-
-@Composable
-fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
-@Composable
-fun StatusDot(connected: Boolean, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
-            .size(14.dp)
+            .size(size.dp)
             .clip(CircleShape)
-            .background(if (connected) HnessColors.Connected else HnessColors.Disconnected),
-    )
-}
-
-/**
- * Top bar shown on every screen except Connection and the crash overlay:
- * left bike status dot, center title, right Rides and Settings icons.
- */
-@Composable
-fun HnessTopBar(
-    title: String,
-    connected: Boolean,
-    onStatusClick: (() -> Unit)? = null,
-    onBack: (() -> Unit)? = null,
-    onRides: (() -> Unit)? = null,
-    onSettings: (() -> Unit)? = null,
-    actions: (@Composable RowScope.() -> Unit)? = null,
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.background,
-        modifier = Modifier.fillMaxWidth(),
+            .background(HnessColors.Surface)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .height(56.dp)
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Box(
+            modifier = Modifier.size(iconSize.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            if (onBack != null) {
-                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        imageVector = Icons.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.common_back),
-                        tint = MaterialTheme.colorScheme.onBackground,
-                    )
-                }
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            } else {
-                IconButton(
-                    onClick = { onStatusClick?.invoke() },
-                    enabled = onStatusClick != null,
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    StatusDot(connected = connected)
-                }
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            actions?.invoke(this@Row)
-            if (onRides != null) {
-                IconButton(onClick = onRides, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_history),
-                        contentDescription = stringResource(R.string.topbar_rides),
-                        tint = MaterialTheme.colorScheme.onBackground,
-                    )
-                }
-            }
-            if (onSettings != null) {
-                IconButton(onClick = onSettings, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        imageVector = Icons.Filled.Settings,
-                        contentDescription = stringResource(R.string.topbar_settings),
-                        tint = MaterialTheme.colorScheme.onBackground,
-                    )
-                }
-            }
-            if (onBack != null && (onRides == null && onSettings == null)) {
-                Spacer(Modifier.width(8.dp))
-            }
+            content()
         }
     }
 }
 
-val CardDimText: Color
-    @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
+/** Large dark menu tile with a coloured icon and big label. */
+@Composable
+fun RsMenuTile(
+    label: String,
+    iconRes: Int,
+    iconTint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    outlined: Boolean = false,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(92.dp)
+            .clip(shape)
+            .background(HnessColors.Surface)
+            .then(
+                if (outlined) Modifier.border(1.5.dp, HnessColors.Mint, shape) else Modifier,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 26.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(34.dp),
+        )
+        Spacer(Modifier.width(26.dp))
+        Text(
+            text = label,
+            fontSize = 28.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = HnessColors.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Grey "Return to Menu" tile. */
+@Composable
+fun RsReturnTile(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = stringResource(R.string.rs_return_to_menu),
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(84.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(HnessColors.SurfaceVariant)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 26.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_menu_lines),
+            contentDescription = null,
+            tint = HnessColors.TextPrimary,
+            modifier = Modifier.size(30.dp),
+        )
+        Spacer(Modifier.width(24.dp))
+        Text(
+            text = label,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = HnessColors.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Big square action tile (pause, next, hang up, reply). */
+@Composable
+fun RsActionTile(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    containerColor: Color = HnessColors.SurfaceVariant,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .height(104.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(containerColor)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+    }
+}
+
+/** Round avatar with the first letter of a name. */
+@Composable
+fun RsAvatar(name: String, modifier: Modifier = Modifier, size: Int = 150) {
+    val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+    Box(
+        modifier = modifier
+            .size(size.dp)
+            .clip(CircleShape)
+            .background(HnessColors.SurfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = initial,
+            fontSize = (size * 0.44f).sp,
+            fontWeight = FontWeight.SemiBold,
+            color = HnessColors.TextPrimary,
+        )
+    }
+}
+
+/** Small header used above lists on the sub screens. */
+@Composable
+fun RsSectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        fontSize = 16.sp,
+        fontWeight = FontWeight.Medium,
+        color = HnessColors.TextSecondary,
+        modifier = modifier,
+    )
+}
+
+/** Full-width dark tile used for lists such as favorites, recent calls and settings. */
+@Composable
+fun RsListTile(
+    title: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    trailing: String? = null,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(HnessColors.Surface)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 22.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Medium,
+                color = HnessColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    fontSize = 15.sp,
+                    color = HnessColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (trailing != null) {
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = trailing,
+                fontSize = 15.sp,
+                color = HnessColors.TextSecondary,
+                textAlign = TextAlign.End,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** Back button used in the top-left corner of sub screens. */
+@Composable
+fun RsBackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    RsCircleButton(
+        onClick = onClick,
+        contentDescription = stringResource(R.string.common_back),
+        modifier = modifier,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_back),
+            contentDescription = null,
+            tint = HnessColors.TextPrimary,
+            modifier = Modifier.size(28.dp),
+        )
+    }
+}

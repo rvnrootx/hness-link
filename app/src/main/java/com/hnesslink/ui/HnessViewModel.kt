@@ -59,11 +59,14 @@ import java.util.Locale
 
 enum class AppScreen(val route: String) {
     CONNECTION("connection"),
-    MAIN("main"),
+    MENU("menu"),
+    NAVIGATION("navigation"),
+    CALL("call"),
+    MESSAGE("message"),
+    MUSIC("music"),
+    VOLUME("volume"),
     RIDES("rides"),
-    TRIP("trip"),
     SETTINGS("settings"),
-    DEBUG("debug"),
 }
 
 data class Route(val screen: AppScreen, val tripId: Long = 0L)
@@ -178,7 +181,7 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel() {
 
     private val _routes = MutableStateFlow(
         if (ble.state.value.phase == ConnectionPhase.Connected) {
-            listOf(Route(AppScreen.MAIN))
+            listOf(Route(AppScreen.MENU))
         } else {
             listOf(Route(AppScreen.CONNECTION))
         },
@@ -218,19 +221,6 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel() {
     ) { trips, days, rideState ->
         buildRides(trips, days, rideState.trips.associate { it.id to it.track })
     }.stateIn(viewModelScope, SharingStarted.Eagerly, RidesUiState())
-
-    val tripDetailState: StateFlow<TripDetailUiState> = combine(
-        currentRoute,
-        app.tripStore.state,
-        app.rideStats.state,
-    ) { route, summaries, rideState ->
-        val id = if (route.screen == AppScreen.TRIP) route.tripId else -1L
-        val summary = summaries.firstOrNull { it.id == id }
-        val rideTrip = rideState.trips.firstOrNull { it.id == id }
-        val track = rideTrip?.track?.takeIf { it.isNotEmpty() }
-            ?: if (id >= 0) app.rideStats.trackFor(id) else emptyList()
-        TripDetailUiState(summary = summary, trip = rideTrip, track = track, gpxFile = summary?.gpxFilePath)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, TripDetailUiState())
 
     private val _pairedDevices = MutableStateFlow<List<ObdDevice>>(emptyList())
     private val _musicApps = MutableStateFlow<List<MusicAppInfo>>(emptyList())
@@ -326,7 +316,7 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel() {
                 .distinctUntilChanged()
                 .collect { connected ->
                     if (connected && _routes.value.last().screen == AppScreen.CONNECTION) {
-                        _routes.value = listOf(Route(AppScreen.MAIN))
+                        _routes.value = listOf(Route(AppScreen.MENU))
                     }
                 }
         }
@@ -603,6 +593,14 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel() {
     fun speak(text: String) {
         app.assistant.speak(text)
     }
+
+    fun answerActiveCall() = app.assistant.answerActiveCall()
+
+    fun declineActiveCall() = app.assistant.declineActiveCall()
+
+    fun dismissActiveMessage() = app.assistant.dismissActiveMessage()
+
+    fun replyToActiveMessage() = app.assistant.openActiveMessageReply()
 
     fun callNumber(number: String) {
         if (number.isBlank()) return

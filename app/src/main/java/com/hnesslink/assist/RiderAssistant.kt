@@ -212,6 +212,34 @@ class RiderAssistant(context: Context) {
     }
 
     // ---------------------------------------------------------------------
+    // Screen actions (Call and Message screens)
+    // ---------------------------------------------------------------------
+
+    fun answerActiveCall() {
+        val call = _state.value.activeCall ?: return
+        sendAction(call.answer, "answer") { _, _ -> }
+        _state.update { it.copy(activeCall = null) }
+    }
+
+    fun declineActiveCall() {
+        val call = _state.value.activeCall ?: return
+        sendAction(call.decline, "decline") { _, _ -> }
+        _state.update { it.copy(activeCall = null) }
+    }
+
+    fun dismissActiveMessage() {
+        stopSpeaking()
+        _state.update { it.copy(activeMessage = null) }
+    }
+
+    fun openActiveMessageReply() {
+        val message = _state.value.activeMessage ?: return
+        stopSpeaking()
+        openReply(appContext, message) { _, _ -> }
+        _state.update { it.copy(activeMessage = null) }
+    }
+
+    // ---------------------------------------------------------------------
     // Handlebar buttons
     // ---------------------------------------------------------------------
 

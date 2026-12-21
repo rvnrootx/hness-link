@@ -1,164 +1,291 @@
 package com.hnesslink.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hnesslink.R
-import com.hnesslink.data.TripSummary
-import com.hnesslink.ride.TrackPoint
 import com.hnesslink.ui.theme.HnessColors
 import java.util.Locale
 
-/** Trip history list ("Rides"), with summary header, date filter and map thumbnails. */
+/** RoadSync-style Rides screen: full-screen map, bottom ride sheet and Rides/Garage tabs. */
 @Composable
 fun RidesScreen(vm: HnessViewModel) {
+    val context = LocalContext.current
     val main by vm.mainState.collectAsStateWithLifecycle()
     val state by vm.ridesState.collectAsStateWithLifecycle()
-    var showFilter by remember { mutableStateOf(false) }
+    val trips = state.trips
+    var index by remember { mutableIntStateOf(0) }
+    var showMore by remember { mutableStateOf(false) }
+    var showGarage by remember { mutableStateOf(false) }
 
-    Column(
+    val safeIndex = if (trips.isEmpty()) 0 else index.coerceIn(0, trips.size - 1)
+    val summary = trips.getOrNull(safeIndex)
+    val track = summary?.let { state.tracks[it.id] }.orEmpty()
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(HnessColors.BackgroundDeep),
     ) {
-        HnessTopBar(
-            title = stringResource(R.string.rides_title),
-            connected = main.connected,
-            onBack = vm::back,
-            actions = {
-                IconButton(
-                    onClick = { showFilter = true },
-                    modifier = Modifier.height(48.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.DateRange,
-                        contentDescription = stringResource(R.string.rides_filter),
-                        tint = MaterialTheme.colorScheme.onBackground,
-                    )
-                }
-            },
-        )
-
-        if (state.trips.isNotEmpty()) {
-            Text(
-                text = stringResource(
-                    R.string.rides_total,
-                    state.totalRides,
-                    String.format(Locale.US, "%.0f", state.totalMiles),
-                    Formatters.durationShort(state.totalDurationMs),
-                    state.avgMpg?.let { String.format(Locale.US, "%.1f", it) } ?: "–",
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-        }
-
-        if (state.trips.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.rides_empty),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+        if (summary != null && track.size >= 2) {
+            androidx.compose.runtime.key(summary.id) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { buildRideMap(it, track, summary.id) },
+                    onRelease = { it.onDetach() },
                 )
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+        }
+
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RsBackButton(onClick = vm::back)
+            Spacer(Modifier.weight(1f))
+            if (summary != null) {
+                RsCircleButton(
+                    onClick = { showMore = true },
+                    contentDescription = stringResource(R.string.rs_ride_options),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_more),
+                        contentDescription = null,
+                        tint = HnessColors.TextPrimary,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                .background(Color(0xFF232423)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                items(state.trips, key = { it.id }) { summary ->
-                    TripCard(
-                        summary = summary,
-                        track = state.tracks[summary.id].orEmpty(),
-                        onClick = { vm.navigate(Route(AppScreen.TRIP, summary.id)) },
+                Box(
+                    modifier = Modifier
+                        .size(width = 44.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color(0xFF6A6B6A)),
+                )
+            }
+
+            if (summary == null) {
+                Text(
+                    text = stringResource(R.string.rs_no_rides),
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = HnessColors.TextPrimary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 48.dp),
+                )
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (trips.size > 1) {
+                        ChevronButton(left = true) {
+                            index = (safeIndex - 1 + trips.size) % trips.size
+                        }
+                    }
+                    Text(
+                        text = Formatters.longDate(summary.startedAt),
+                        fontSize = 23.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = HnessColors.TextPrimary,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = if (trips.size > 1) 8.dp else 4.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.rs_bike_model),
+                        fontSize = 16.sp,
+                        color = HnessColors.TextSecondary,
+                    )
+                    if (trips.size > 1) {
+                        ChevronButton(left = false) {
+                            index = (safeIndex + 1) % trips.size
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    RideStat(
+                        value = String.format(Locale.US, "%.0f", summary.distanceMeters / 1000f),
+                        label = stringResource(R.string.rs_ride_distance_unit),
+                    )
+                    RideStat(
+                        value = Formatters.durationHm(summary.durationMs),
+                        label = stringResource(R.string.rs_ride_time_label),
+                    )
+                    RideStat(
+                        value = String.format(Locale.US, "%.0f", summary.avgSpeedKmh),
+                        label = stringResource(R.string.rs_ride_avg_label),
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { }
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_history),
+                        contentDescription = null,
+                        tint = HnessColors.Mint,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.rs_trip_history),
+                        fontSize = 13.sp,
+                        color = HnessColors.Mint,
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { showGarage = true }
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_engine),
+                        contentDescription = null,
+                        tint = HnessColors.TextSecondary,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.rs_garage),
+                        fontSize = 13.sp,
+                        color = HnessColors.TextSecondary,
                     )
                 }
             }
         }
     }
 
-    if (showFilter) {
-        val options = listOf(
-            null to R.string.rides_filter_all,
-            7 to R.string.rides_filter_7,
-            30 to R.string.rides_filter_30,
-            365 to R.string.rides_filter_year,
-        )
+    if (showMore && summary != null) {
         AlertDialog(
-            onDismissRequest = { showFilter = false },
-            title = { Text(stringResource(R.string.rides_filter)) },
+            onDismissRequest = { showMore = false },
+            title = { Text(stringResource(R.string.rs_ride_options)) },
+            text = {
+                Text(
+                    text = stringResource(R.string.rs_delete_ride),
+                    fontSize = 18.sp,
+                    color = HnessColors.Red,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            vm.deleteTrip(summary.id)
+                            index = 0
+                            showMore = false
+                        }
+                        .padding(vertical = 12.dp),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showMore = false }) {
+                    Text(stringResource(R.string.common_close))
+                }
+            },
+        )
+    }
+
+    if (showGarage) {
+        AlertDialog(
+            onDismissRequest = { showGarage = false },
+            title = { Text(stringResource(R.string.rs_garage)) },
             text = {
                 Column {
-                    options.forEach { (days, labelRes) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .clickable {
-                                    vm.setRidesFilter(days)
-                                    showFilter = false
-                                },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(labelRes),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = if (state.filterDays == days) {
-                                    HnessColors.Red
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                            )
-                        }
-                    }
+                    Text(
+                        text = stringResource(R.string.rs_bike_model),
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = HnessColors.TextPrimary,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(
+                            if (main.connected) R.string.rs_bike_connected else R.string.rs_bike_disconnected,
+                        ),
+                        fontSize = 16.sp,
+                        color = if (main.connected) HnessColors.Mint else HnessColors.TextSecondary,
+                    )
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showFilter = false }) {
+                TextButton(onClick = { showGarage = false }) {
                     Text(stringResource(R.string.common_close))
                 }
             },
@@ -167,97 +294,37 @@ fun RidesScreen(vm: HnessViewModel) {
 }
 
 @Composable
-private fun TripCard(summary: TripSummary, track: List<TrackPoint>, onClick: () -> Unit) {
-    HnessCard(onClick = onClick) {
+private fun RideStat(value: String, label: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            text = Formatters.dateTime(summary.startedAt),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            text = value,
+            fontSize = 34.sp,
+            fontWeight = FontWeight.Bold,
+            color = HnessColors.TextPrimary,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = "${Formatters.miles(summary.distanceMeters)} ${stringResource(R.string.ride_unit_mi)}",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-            )
-            Text(
-                text = Formatters.durationShort(summary.durationMs),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                text = "${Formatters.mph(summary.avgSpeedKmh)} ${stringResource(R.string.ride_unit_mph)}",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                text = if (summary.economyKmPerLitre != null) {
-                    "${Formatters.mpg(summary.economyKmPerLitre)} mpg"
-                } else {
-                    stringResource(R.string.rides_no_fuel)
-                },
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(100.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (track.size >= 2) {
-                TrackThumbnail(
-                    track = track,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(8.dp),
-                )
-            } else {
-                Text(
-                    text = stringResource(R.string.rides_no_track),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        Text(
+            text = label,
+            fontSize = 15.sp,
+            color = HnessColors.TextSecondary,
+        )
     }
 }
 
-/** Simple normalised track drawing for the list thumbnail. */
 @Composable
-private fun TrackThumbnail(track: List<TrackPoint>, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val minLat = track.minOf { it.latitude }
-        val maxLat = track.maxOf { it.latitude }
-        val minLon = track.minOf { it.longitude }
-        val maxLon = track.maxOf { it.longitude }
-        val latRange = (maxLat - minLat).takeIf { it > 1e-9 } ?: 1e-9
-        val lonRange = (maxLon - minLon).takeIf { it > 1e-9 } ?: 1e-9
-        val scale = minOf(size.width / lonRange.toFloat(), size.height / latRange.toFloat())
-        val offsetX = (size.width - lonRange.toFloat() * scale) / 2f
-        val offsetY = (size.height - latRange.toFloat() * scale) / 2f
-        fun project(p: TrackPoint): Offset = Offset(
-            x = offsetX + ((p.longitude - minLon) / lonRange).toFloat() * lonRange.toFloat() * scale,
-            y = offsetY + (1f - ((p.latitude - minLat) / latRange).toFloat()) * latRange.toFloat() * scale,
+private fun ChevronButton(left: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(HnessColors.Surface)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = if (left) Icons.Filled.KeyboardArrowLeft else Icons.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = HnessColors.TextPrimary,
+            modifier = Modifier.size(24.dp),
         )
-        val path = Path()
-        val start = project(track.first())
-        path.moveTo(start.x, start.y)
-        for (i in 1 until track.size) {
-            val point = project(track[i])
-            path.lineTo(point.x, point.y)
-        }
-        drawPath(
-            path = path,
-            color = HnessColors.Red,
-            style = Stroke(width = 4f, cap = StrokeCap.Round),
-        )
-        drawCircle(color = HnessColors.Connected, radius = 6f, center = start)
-        drawCircle(color = HnessColors.Disconnected, radius = 6f, center = project(track.last()))
     }
 }

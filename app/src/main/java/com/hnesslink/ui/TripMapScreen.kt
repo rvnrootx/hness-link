@@ -88,6 +88,49 @@ internal fun configureOsmdroid(context: Context) {
     }
 }
 
+/** Full-screen ride map with one mint route line, like the RoadSync Rides screen. */
+internal fun buildRideMap(context: Context, track: List<TrackPoint>, tripId: Long): MapView {
+    configureOsmdroid(context)
+    val map = MapView(context)
+    map.setTileSource(TileSourceFactory.MAPNIK)
+    map.setMultiTouchControls(true)
+    map.minZoomLevel = 3.0
+    map.maxZoomLevel = 19.0
+
+    val first = track.first()
+    map.controller.setZoom(15.0)
+    map.controller.setCenter(GeoPoint(first.latitude, first.longitude))
+
+    val line = Polyline(map)
+    line.setPoints(track.map { GeoPoint(it.latitude, it.longitude) })
+    line.outlinePaint.color = RIDE_ROUTE_COLOR
+    line.outlinePaint.strokeWidth = 10f
+    line.outlinePaint.strokeCap = Paint.Cap.ROUND
+    line.outlinePaint.strokeJoin = Paint.Join.ROUND
+    map.overlays.add(line)
+
+    val startMarker = Marker(map).apply {
+        position = GeoPoint(first.latitude, first.longitude)
+        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+        icon = tintMarker(context, RIDE_ROUTE_COLOR)
+    }
+    map.overlays.add(startMarker)
+
+    val points = track.map { GeoPoint(it.latitude, it.longitude) }
+    val bounds = BoundingBox.fromGeoPoints(points)
+    map.post {
+        try {
+            map.zoomToBoundingBox(bounds, true, 140)
+        } catch (_: Exception) {
+            // Keep the default zoom when bounds are degenerate.
+        }
+        map.invalidate()
+    }
+    return map
+}
+
+private const val RIDE_ROUTE_COLOR = 0xFF2BE08F.toInt()
+
 internal fun buildTripMap(context: Context, trip: Trip): MapView {
     configureOsmdroid(context)
     val map = MapView(context)

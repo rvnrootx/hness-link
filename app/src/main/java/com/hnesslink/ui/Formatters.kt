@@ -47,6 +47,17 @@ object Formatters {
     fun dateTime(ms: Long): String =
         SimpleDateFormat("MMM d, yyyy · h:mm a", Locale.US).format(Date(ms))
 
+    fun longDate(ms: Long): String =
+        SimpleDateFormat("MMMM d, yyyy", Locale.US).format(Date(ms))
+
+    /** Ride duration as h:mm (for example "2:01"). */
+    fun durationHm(ms: Long): String {
+        val totalMinutes = (ms / 60_000L).coerceAtLeast(0L)
+        val h = totalMinutes / 60
+        val m = totalMinutes % 60
+        return String.format(Locale.US, "%d:%02d", h, m)
+    }
+
     fun shortDate(ms: Long): String =
         SimpleDateFormat("MMM d", Locale.US).format(Date(ms))
 

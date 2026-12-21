@@ -80,11 +80,14 @@ fun HnessLinkRoot(vm: HnessViewModel) {
     ) {
         when (route.screen) {
             AppScreen.CONNECTION -> ConnectionScreen(vm)
-            AppScreen.MAIN -> MainScreen(vm)
+            AppScreen.MENU -> MenuScreen(vm)
+            AppScreen.NAVIGATION -> DriveNavScreen(vm)
+            AppScreen.CALL -> CallScreen(vm)
+            AppScreen.MESSAGE -> MessageScreen(vm)
+            AppScreen.MUSIC -> MusicScreen(vm)
+            AppScreen.VOLUME -> VolumeScreen(vm)
             AppScreen.RIDES -> RidesScreen(vm)
-            AppScreen.TRIP -> TripDetailScreen(vm, route.tripId)
             AppScreen.SETTINGS -> SettingsScreen(vm)
-            AppScreen.DEBUG -> DebugLogScreen(vm)
         }
 
         if (crash.phase == CrashPhase.COUNTDOWN) {
