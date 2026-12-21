@@ -77,6 +77,7 @@ data class LiveRide(
     val avgSpeedKmh: Float,
     val maxSpeedKmh: Float,
     val fuelLitres: Float,
+    val currentSpeedKmh: Float = 0f,
 )
 
 data class RideStatsState(
@@ -110,6 +111,7 @@ class RideStatsManager(
     private var liveStartMs: Long? = null
     private var liveDistanceMeters = 0f
     private var liveMaxSpeedMps = 0f
+    private var lastSpeedMps = 0f
     private var lastLocation: Location? = null
     private var listening = false
     private val liveTrack = ArrayList<TrackPoint>()
@@ -152,6 +154,7 @@ class RideStatsManager(
         liveStartMs = System.currentTimeMillis()
         liveDistanceMeters = 0f
         liveMaxSpeedMps = 0f
+        lastSpeedMps = 0f
         lastLocation = null
         liveTrack.clear()
         startLocationUpdates()
@@ -353,6 +356,7 @@ class RideStatsManager(
             if (speed > liveMaxSpeedMps && speed < 60f) liveMaxSpeedMps = speed
         }
         val speedMps = if (location.hasSpeed() && location.speed >= 0f) location.speed else derivedMps
+        if (speedMps.isFinite() && speedMps in 0f..60f) lastSpeedMps = speedMps
         liveTrack.add(
             TrackPoint(
                 latitude = location.latitude,
@@ -381,6 +385,7 @@ class RideStatsManager(
                     avgSpeedKmh = avgKmh,
                     maxSpeedKmh = liveMaxSpeedMps * 3.6f,
                     fuelLitres = fuel,
+                    currentSpeedKmh = lastSpeedMps * 3.6f,
                 ),
             )
         }

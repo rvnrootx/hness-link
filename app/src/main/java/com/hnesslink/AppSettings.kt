@@ -21,6 +21,8 @@ data class AppSettingsState(
     val speakMessages: Boolean = false,
     val speakCalls: Boolean = true,
     val mapApp: MapApp = MapApp.GOOGLE_MAPS,
+    val emergencyContact: String = "",
+    val crashDetectionEnabled: Boolean = true,
 )
 
 /** Small app-wide settings store backed by SharedPreferences. */
@@ -33,6 +35,8 @@ class AppSettings(context: Context) {
             speakMessages = prefs.getBoolean(KEY_SPEAK_MESSAGES, false),
             speakCalls = prefs.getBoolean(KEY_SPEAK_CALLS, true),
             mapApp = MapApp.fromId(prefs.getString(KEY_MAP_APP, null)),
+            emergencyContact = prefs.getString(KEY_EMERGENCY_CONTACT, "").orEmpty(),
+            crashDetectionEnabled = prefs.getBoolean(KEY_CRASH_DETECTION_ENABLED, true),
         ),
     )
     val state: StateFlow<AppSettingsState> = _state.asStateFlow()
@@ -52,10 +56,22 @@ class AppSettings(context: Context) {
         _state.value = _state.value.copy(mapApp = app)
     }
 
+    fun setEmergencyContact(number: String) {
+        prefs.edit().putString(KEY_EMERGENCY_CONTACT, number).apply()
+        _state.value = _state.value.copy(emergencyContact = number)
+    }
+
+    fun setCrashDetectionEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CRASH_DETECTION_ENABLED, enabled).apply()
+        _state.value = _state.value.copy(crashDetectionEnabled = enabled)
+    }
+
     companion object {
         private const val PREFS_NAME = "hnesslink_settings"
         private const val KEY_SPEAK_MESSAGES = "speak_messages"
         private const val KEY_SPEAK_CALLS = "speak_calls"
         private const val KEY_MAP_APP = "map_app"
+        private const val KEY_EMERGENCY_CONTACT = "emergency_contact"
+        private const val KEY_CRASH_DETECTION_ENABLED = "crash_detection_enabled"
     }
 }

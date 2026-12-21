@@ -32,6 +32,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Crash SOS sends an SMS and falls back to a phone call. -->
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+
     <application
         android:name=".HnessLinkApp"
         android:allowBackup="false"

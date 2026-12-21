@@ -77,6 +77,7 @@ import com.hnesslink.ble.DebugFormat
 import com.hnesslink.ble.DebugLogEntry
 import com.hnesslink.ble.LogDirection
 import com.hnesslink.assist.AssistState
+import com.hnesslink.crash.CrashPhase
 import com.hnesslink.export.FuelEconomyCalculator
 import com.hnesslink.export.GpxExporter
 import com.hnesslink.model.Weather
@@ -110,6 +111,7 @@ fun HnessLinkScreen() {
     val batteryState by app.batteryGuard.state.collectAsStateWithLifecycle()
     val appSettings by app.settings.state.collectAsStateWithLifecycle()
     val weatherState by app.weatherService.state.collectAsStateWithLifecycle()
+    val crashState by app.crashDetector.state.collectAsStateWithLifecycle()
 
     var debugVisible by rememberSaveable { mutableStateOf(false) }
     var pendingScan by rememberSaveable { mutableStateOf(false) }
@@ -155,6 +157,7 @@ fun HnessLinkScreen() {
         }
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -208,10 +211,21 @@ fun HnessLinkScreen() {
                     onClick = { selectedTab = 1 },
                     text = { Text("OBD") },
                 )
+                Tab(
+                    selected = selectedTab == 2,
+                    onClick = { selectedTab = 2 },
+                    text = { Text("Safety") },
+                )
             }
 
             if (selectedTab == 1) {
                 ObdScreen(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                )
+            } else if (selectedTab == 2) {
+                SafetyScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
@@ -330,7 +344,7 @@ fun HnessLinkScreen() {
 
                 item(key = "footer") {
                     Text(
-                        text = "Experimental build. Media buttons, Google Maps and Organic Maps guidance, bike dash display, calls and messages, ride stats, service reminders, weather, OBD scan and battery guard. Test while parked.",
+                        text = "Experimental build. Media buttons, Google Maps and Organic Maps guidance, bike dash display, calls and messages, ride stats, service reminders, weather, OBD scan, crash SOS and battery guard. Test while parked.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -338,6 +352,14 @@ fun HnessLinkScreen() {
             }
             }
         }
+    }
+    if (crashState.phase == CrashPhase.COUNTDOWN) {
+        CrashCountdownOverlay(
+            secondsLeft = crashState.countdownSeconds,
+            heading = crashState.message ?: "Possible crash detected",
+            onImOk = app.crashDetector::cancelCountdown,
+        )
+    }
     }
 }
 

@@ -8,6 +8,7 @@ import com.hnesslink.assist.RiderAssistant
 import com.hnesslink.ble.BikeBleManager
 import com.hnesslink.ble.BlePermissions
 import com.hnesslink.ble.LogDirection
+import com.hnesslink.crash.CrashDetector
 import com.hnesslink.export.FuelEconomyCalculator
 import com.hnesslink.export.FuelEconomyStore
 import com.hnesslink.media.MediaControlManager
@@ -34,6 +35,13 @@ class HnessLinkApp : Application() {
         MediaControlManager(this) { direction, message -> Logger.log(direction, message) }
     }
     val weatherService: WeatherService by lazy { WeatherService() }
+    val crashDetector: CrashDetector by lazy {
+        CrashDetector(
+            context = this,
+            settings = settings,
+            bikeSpeedKmh = { rideStats.state.value.live?.currentSpeedKmh ?: 0f },
+        )
+    }
     val obdManager: ObdManager by lazy {
         ObdManager(
             context = this,
@@ -65,15 +73,18 @@ class HnessLinkApp : Application() {
         batteryGuard.onSpeak = { text -> assistant.speak(text) }
         batteryGuard.onHeavyTasksAllowed = { allowed ->
             obdManager.setHeavyTasksAllowed(allowed)
+            crashDetector.setHeavyTasksAllowed(allowed)
         }
     }
 
     fun onBikeConnected() {
         rideStats.startRide(announceReminders = true)
+        crashDetector.setRiding(true)
     }
 
     fun onBikeDisconnected() {
         rideStats.stopRide()
+        crashDetector.setRiding(false)
         val economy = FuelEconomyCalculator.lifetime(rideStats.state.value.trips)
         if (economy != null) fuelEconomyStore.add(economy)
     }
