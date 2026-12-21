@@ -40,7 +40,9 @@ class HnessLinkApp : Application() {
             context = this,
             settings = settings,
             bikeSpeedKmh = { rideStats.state.value.live?.currentSpeedKmh ?: 0f },
-        )
+        ).also { detector ->
+            detector.setHeavyTasksAllowed(batteryGuard.state.value.heavyTasksAllowed)
+        }
     }
     val obdManager: ObdManager by lazy {
         ObdManager(
