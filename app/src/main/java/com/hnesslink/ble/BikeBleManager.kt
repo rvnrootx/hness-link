@@ -360,7 +360,11 @@ class BikeBleManager(context: Context) {
         val old = _state.value.navigationInfo
         if (info == old) return
         val instructionChanged = info != null && (old == null || old.instruction != info.instruction)
+        val navigationStarted = old == null && info != null && !mapChanged
         _state.update { it.copy(navigationInfo = info) }
+        if (navigationStarted) {
+            HnessLinkApp.from(appContext).onNavigationStarted()
+        }
         when {
             info == null -> {
                 val source = old?.source ?: "Navigation"

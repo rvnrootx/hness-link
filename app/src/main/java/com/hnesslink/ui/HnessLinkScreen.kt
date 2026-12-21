@@ -77,8 +77,10 @@ import com.hnesslink.ble.LogDirection
 import com.hnesslink.assist.AssistState
 import com.hnesslink.export.FuelEconomyCalculator
 import com.hnesslink.export.GpxExporter
+import com.hnesslink.model.Weather
 import com.hnesslink.ride.ReminderSettings
 import com.hnesslink.ride.Trip
+import com.hnesslink.weather.WeatherState
 import com.hnesslink.ride.RideStatsManager
 import com.hnesslink.ride.RideStatsState
 import com.hnesslink.ride.formatDurationUi
@@ -105,6 +107,7 @@ fun HnessLinkScreen() {
     val rideState by app.rideStats.state.collectAsStateWithLifecycle()
     val batteryState by app.batteryGuard.state.collectAsStateWithLifecycle()
     val appSettings by app.settings.state.collectAsStateWithLifecycle()
+    val weatherState by app.weatherService.state.collectAsStateWithLifecycle()
 
     var debugVisible by rememberSaveable { mutableStateOf(false) }
     var pendingScan by rememberSaveable { mutableStateOf(false) }
@@ -210,6 +213,17 @@ fun HnessLinkScreen() {
                     )
                 }
 
+                item(key = "weather") {
+                    WeatherCard(
+                        weatherState = weatherState,
+                        hasLocation = hasLocation,
+                        onRequestLocation = {
+                            locationLauncher.launch(BlePermissions.locationRequestable())
+                        },
+                        onRefresh = { app.refreshWeather() },
+                    )
+                }
+
                 item(key = "navigation") {
                     NavigationCard(
                         state = state,
@@ -302,6 +316,83 @@ fun HnessLinkScreen() {
 
 private fun notificationListenerEnabled(context: Context): Boolean =
     NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+
+@Composable
+private fun WeatherCard(
+    weatherState: WeatherState,
+    hasLocation: Boolean,
+    onRequestLocation: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = "Weather",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            val current = weatherState.current
+            if (current != null) {
+                Text(
+                    text = "${String.format(Locale.US, "%.0f", current.temperatureC)} °C | ${current.condition}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = "Wind ${String.format(Locale.US, "%.0f", current.windKmh)} km/h | " +
+                        "Humidity ${current.humidityPercent}%" +
+                        (current.maxTempC?.let { max ->
+                            " | High ${String.format(Locale.US, "%.0f", max)}°"
+                        } ?: "") +
+                        (current.minTempC?.let { min ->
+                            " Low ${String.format(Locale.US, "%.0f", min)}°"
+                        } ?: "") +
+                        (current.precipitationChancePercent?.let { chance ->
+                            " | Rain chance $chance%"
+                        } ?: ""),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else if (!weatherState.loading) {
+                Text(
+                    text = "No weather yet. Tap Refresh to load it for your location.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            weatherState.message?.let { message ->
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (!hasLocation) {
+                Button(
+                    onClick = onRequestLocation,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Allow location for weather")
+                }
+            } else {
+                OutlinedButton(
+                    onClick = onRefresh,
+                    enabled = !weatherState.loading,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (weatherState.loading) "Loading weather..." else "Refresh weather")
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun NavigationCard(

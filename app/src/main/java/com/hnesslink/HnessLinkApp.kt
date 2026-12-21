@@ -2,14 +2,22 @@ package com.hnesslink
 
 import android.app.Application
 import android.content.Context
+import android.location.Location
+import android.location.LocationManager
 import com.hnesslink.assist.RiderAssistant
 import com.hnesslink.ble.BikeBleManager
+import com.hnesslink.ble.BlePermissions
 import com.hnesslink.ble.LogDirection
 import com.hnesslink.export.FuelEconomyCalculator
 import com.hnesslink.export.FuelEconomyStore
 import com.hnesslink.media.MediaControlManager
 import com.hnesslink.ride.RideStatsManager
 import com.hnesslink.util.Logger
+import com.hnesslink.weather.WeatherService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.File
 
 class HnessLinkApp : Application() {
@@ -24,6 +32,9 @@ class HnessLinkApp : Application() {
     val mediaControl: MediaControlManager by lazy {
         MediaControlManager(this) { direction, message -> Logger.log(direction, message) }
     }
+    val weatherService: WeatherService by lazy { WeatherService() }
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val rideStats: RideStatsManager by lazy {
         RideStatsManager(
@@ -54,6 +65,60 @@ class HnessLinkApp : Application() {
         rideStats.stopRide()
         val economy = FuelEconomyCalculator.lifetime(rideStats.state.value.trips)
         if (economy != null) fuelEconomyStore.add(economy)
+    }
+
+    /** Called when a route starts in the map app. Fetches weather and speaks it. */
+    fun onNavigationStarted() {
+        refreshWeather(speakOnNavStart = true)
+    }
+
+    /** Fetch current weather at the last known location. Safe to call from the UI. */
+    fun refreshWeather(speakOnNavStart: Boolean = false) {
+        weatherService.markLoading()
+        appScope.launch {
+            val location = lastKnownLocation()
+            if (location == null) {
+                weatherService.setMessage(
+                    "Weather needs a location fix. Allow location for ride stats and try again.",
+                )
+                Logger.info("Weather skipped: no last known location.")
+                return@launch
+            }
+            val current = weatherService.getCurrent(location.latitude, location.longitude)
+            if (current == null) {
+                weatherService.setMessage("Weather request failed. Check internet and try again.")
+                return@launch
+            }
+            weatherService.setCurrent(current)
+            if (speakOnNavStart) {
+                assistant.speak(
+                    WeatherService.navStartSpeech(current, weatherService.state.value.destination),
+                )
+            }
+        }
+    }
+
+    private fun lastKnownLocation(): Location? {
+        if (!BlePermissions.hasLocation(this)) return null
+        val manager = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+        var best: Location? = null
+        for (provider in listOf(
+            LocationManager.GPS_PROVIDER,
+            LocationManager.NETWORK_PROVIDER,
+            LocationManager.PASSIVE_PROVIDER,
+        )) {
+            val location = try {
+                manager.getLastKnownLocation(provider)
+            } catch (_: SecurityException) {
+                null
+            } catch (_: Exception) {
+                null
+            }
+            if (location != null && (best == null || location.time > best.time)) {
+                best = location
+            }
+        }
+        return best
     }
 
     companion object {
