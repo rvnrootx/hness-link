@@ -75,7 +75,10 @@ import com.hnesslink.ble.DebugFormat
 import com.hnesslink.ble.DebugLogEntry
 import com.hnesslink.ble.LogDirection
 import com.hnesslink.assist.AssistState
+import com.hnesslink.export.FuelEconomyCalculator
+import com.hnesslink.export.GpxExporter
 import com.hnesslink.ride.ReminderSettings
+import com.hnesslink.ride.Trip
 import com.hnesslink.ride.RideStatsManager
 import com.hnesslink.ride.RideStatsState
 import com.hnesslink.ride.formatDurationUi
@@ -249,6 +252,14 @@ fun HnessLinkScreen() {
                         },
                         onSaveSettings = app.rideStats::updateSettings,
                         onReminderDone = app.rideStats::markReminderDone,
+                        onExportGpx = { trip ->
+                            val result = GpxExporter.export(context, trip)
+                            if (result != null) {
+                                "Saved ${result.displayName} to ${result.location}"
+                            } else {
+                                "GPX export failed. Check the debug log."
+                            }
+                        },
                     )
                 }
 
@@ -938,12 +949,14 @@ private fun RideStatsCard(
     onRequestLocation: () -> Unit,
     onSaveSettings: (Float, Int, Int, Int) -> Unit,
     onReminderDone: (String) -> Unit,
+    onExportGpx: (Trip) -> String,
 ) {
     val settings = state.settings
     var kmPerLitre by rememberSaveable { mutableStateOf(settings.kmPerLitre.toInt().toString()) }
     var oilKm by rememberSaveable { mutableStateOf(settings.oilIntervalKm.toString()) }
     var chainKm by rememberSaveable { mutableStateOf(settings.chainIntervalKm.toString()) }
     var brakesKm by rememberSaveable { mutableStateOf(settings.brakesIntervalKm.toString()) }
+    var exportStatus by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(settings) {
         kmPerLitre = settings.kmPerLitre.toInt().toString()
@@ -1008,6 +1021,18 @@ private fun RideStatsCard(
 
             Text(
                 text = "Total ridden: ${String.format(Locale.US, "%.1f km", state.totalKm)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            val lifetimeEconomy = FuelEconomyCalculator.lifetime(state.trips)
+            Text(
+                text = "Lifetime fuel economy: ${FuelEconomyCalculator.formatKmPerLitre(lifetimeEconomy)}" +
+                    if (lifetimeEconomy != null) {
+                        " (${FuelEconomyCalculator.formatLitresPer100Km(lifetimeEconomy)})"
+                    } else {
+                        ""
+                    },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1109,7 +1134,26 @@ private fun RideStatsCard(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        val rideEconomy = FuelEconomyCalculator.perRide(trip)
+                        Text(
+                            text = "Fuel economy: ${FuelEconomyCalculator.formatKmPerLitre(rideEconomy)} | " +
+                                "${trip.track.size} track points",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { exportStatus = onExportGpx(trip) }) {
+                                Text("Export GPX")
+                            }
+                        }
                     }
+                }
+                exportStatus?.let { status ->
+                    Text(
+                        text = status,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }

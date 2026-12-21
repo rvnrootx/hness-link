@@ -34,6 +34,14 @@ fun formatTripDate(timestampMs: Long): String =
 
 fun formatTripTime(durationMs: Long): String = formatDurationUi(durationMs)
 
+data class TrackPoint(
+    val latitude: Double,
+    val longitude: Double,
+    val altitudeMeters: Double,
+    val timeMs: Long,
+    val speedMps: Float,
+)
+
 data class Trip(
     val id: Long,
     val startedAt: Long,
@@ -43,6 +51,7 @@ data class Trip(
     val avgSpeedKmh: Float,
     val maxSpeedKmh: Float,
     val fuelLitres: Float,
+    val track: List<TrackPoint> = emptyList(),
 )
 
 data class ReminderSettings(
@@ -103,6 +112,7 @@ class RideStatsManager(
     private var liveMaxSpeedMps = 0f
     private var lastLocation: Location? = null
     private var listening = false
+    private val liveTrack = ArrayList<TrackPoint>()
     private val announcedDue = mutableSetOf<String>()
 
     private val tick = object : Runnable {
@@ -143,6 +153,7 @@ class RideStatsManager(
         liveDistanceMeters = 0f
         liveMaxSpeedMps = 0f
         lastLocation = null
+        liveTrack.clear()
         startLocationUpdates()
         handler.removeCallbacks(tick)
         handler.post(tick)
@@ -170,9 +181,12 @@ class RideStatsManager(
                 avgSpeedKmh = avgKmh,
                 maxSpeedKmh = liveMaxSpeedMps * 3.6f,
                 fuelLitres = distanceKm / settings.kmPerLitre.coerceAtLeast(1f),
+                track = liveTrack.toList(),
             )
-            insertTrip(trip)
+            val tripId = insertTrip(trip)
+            insertTrackPoints(tripId, trip.track)
         }
+        liveTrack.clear()
         val trips = loadTrips()
         val totalMeters = trips.sumOf { it.distanceMeters.toDouble() }.toFloat()
         liveStartMs = null
@@ -324,6 +338,7 @@ class RideStatsManager(
     private fun onNewLocation(location: Location) {
         if (liveStartMs == null) return
         val previous = lastLocation
+        var derivedMps = 0f
         if (previous != null) {
             val results = FloatArray(1)
             Location.distanceBetween(previous.latitude, previous.longitude, location.latitude, location.longitude, results)
@@ -333,10 +348,20 @@ class RideStatsManager(
             if (distance >= 0.5f && distance <= maxPlausible) {
                 liveDistanceMeters += distance
             }
-            val derived = if (seconds > 0.0) (distance / seconds).toFloat() else 0f
-            val speed = if (location.hasSpeed() && location.speed >= 0f) location.speed else derived
+            derivedMps = if (seconds > 0.0) (distance / seconds).toFloat() else 0f
+            val speed = if (location.hasSpeed() && location.speed >= 0f) location.speed else derivedMps
             if (speed > liveMaxSpeedMps && speed < 60f) liveMaxSpeedMps = speed
         }
+        val speedMps = if (location.hasSpeed() && location.speed >= 0f) location.speed else derivedMps
+        liveTrack.add(
+            TrackPoint(
+                latitude = location.latitude,
+                longitude = location.longitude,
+                altitudeMeters = if (location.hasAltitude()) location.altitude else 0.0,
+                timeMs = location.time,
+                speedMps = if (speedMps.isFinite() && speedMps >= 0f) speedMps else 0f,
+            ),
+        )
         lastLocation = location
         publishLive()
     }
@@ -365,7 +390,8 @@ class RideStatsManager(
     // Database
     // ---------------------------------------------------------------------
 
-    private fun insertTrip(trip: Trip) {
+    private fun insertTrip(trip: Trip): Long {
+        var rowId = -1L
         try {
             val values = ContentValues().apply {
                 put("started_at", trip.startedAt)
@@ -376,9 +402,36 @@ class RideStatsManager(
                 put("max_speed_kmh", trip.maxSpeedKmh)
                 put("fuel_litres", trip.fuelLitres)
             }
-            db.writableDatabase.insert("trips", null, values)
+            rowId = db.writableDatabase.insert("trips", null, values)
         } catch (_: Exception) {
             // A failed save must not break the bike link.
+        }
+        return rowId
+    }
+
+    private fun insertTrackPoints(tripId: Long, points: List<TrackPoint>) {
+        if (tripId <= 0L || points.isEmpty()) return
+        try {
+            val dbw = db.writableDatabase
+            dbw.beginTransaction()
+            try {
+                for (p in points) {
+                    val values = ContentValues().apply {
+                        put("trip_id", tripId)
+                        put("lat", p.latitude)
+                        put("lon", p.longitude)
+                        put("ele", p.altitudeMeters)
+                        put("time_ms", p.timeMs)
+                        put("speed_mps", p.speedMps)
+                    }
+                    dbw.insert("track_points", null, values)
+                }
+                dbw.setTransactionSuccessful()
+            } finally {
+                dbw.endTransaction()
+            }
+        } catch (_: Exception) {
+            // Track points are optional; keep the trip row.
         }
     }
 
@@ -410,10 +463,40 @@ class RideStatsManager(
         } catch (_: Exception) {
             // Return what we have.
         }
-        return trips
+        return trips.mapIndexed { index, trip ->
+            if (index >= MAX_TRIPS_WITH_TRACK) trip else trip.copy(track = loadTrack(trip.id))
+        }
     }
 
-    private class RideDb(context: Context) : SQLiteOpenHelper(context, "hnesslink_rides.db", null, 1) {
+    private fun loadTrack(tripId: Long): List<TrackPoint> {
+        val points = ArrayList<TrackPoint>()
+        try {
+            db.readableDatabase.query(
+                "track_points",
+                arrayOf("lat", "lon", "ele", "time_ms", "speed_mps"),
+                "trip_id = ?",
+                arrayOf(tripId.toString()),
+                null,
+                null,
+                "time_ms ASC",
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    points += TrackPoint(
+                        latitude = cursor.getDouble(0),
+                        longitude = cursor.getDouble(1),
+                        altitudeMeters = cursor.getDouble(2),
+                        timeMs = cursor.getLong(3),
+                        speedMps = cursor.getFloat(4),
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            // Older trips have no track table rows.
+        }
+        return points
+    }
+
+    private class RideDb(context: Context) : SQLiteOpenHelper(context, "hnesslink_rides.db", null, 2) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL(
                 "CREATE TABLE trips (" +
@@ -426,15 +509,32 @@ class RideStatsManager(
                     "max_speed_kmh REAL NOT NULL, " +
                     "fuel_litres REAL NOT NULL)",
             )
+            createTrackTable(db)
         }
 
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            if (oldVersion < 2) createTrackTable(db)
+        }
+
+        private fun createTrackTable(db: SQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS track_points (" +
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                    "trip_id INTEGER NOT NULL, " +
+                    "lat REAL NOT NULL, " +
+                    "lon REAL NOT NULL, " +
+                    "ele REAL NOT NULL, " +
+                    "time_ms INTEGER NOT NULL, " +
+                    "speed_mps REAL NOT NULL)",
+            )
+        }
     }
 
     companion object {
         const val REMINDER_OIL = "oil"
         const val REMINDER_CHAIN = "chain"
         const val REMINDER_BRAKES = "brakes"
+        private const val MAX_TRIPS_WITH_TRACK = 30
         private const val PREFS_NAME = "ride_stats"
         private const val KEY_KM_PER_LITRE = "km_per_litre"
         private const val KEY_OIL_INTERVAL = "oil_interval_km"
