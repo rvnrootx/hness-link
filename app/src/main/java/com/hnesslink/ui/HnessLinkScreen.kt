@@ -1097,6 +1097,7 @@ private fun RideStatsCard(
     var chainKm by rememberSaveable { mutableStateOf(settings.chainIntervalKm.toString()) }
     var brakesKm by rememberSaveable { mutableStateOf(settings.brakesIntervalKm.toString()) }
     var exportStatus by remember { mutableStateOf<String?>(null) }
+    var mapTrip by remember { mutableStateOf<Trip?>(null) }
 
     LaunchedEffect(settings) {
         kmPerLitre = settings.kmPerLitre.toInt().toString()
@@ -1282,6 +1283,9 @@ private fun RideStatsCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { mapTrip = trip }) {
+                                Text("View on map")
+                            }
                             TextButton(onClick = { exportStatus = onExportGpx(trip) }) {
                                 Text("Export GPX")
                             }
@@ -1297,6 +1301,10 @@ private fun RideStatsCard(
                 }
             }
         }
+    }
+
+    mapTrip?.let { trip ->
+        TripMapDialog(trip = trip, onClose = { mapTrip = null })
     }
 }
 
