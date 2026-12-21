@@ -3,36 +3,10 @@ package com.hnesslink.ui
 import android.content.Context
 import android.graphics.Paint
 import android.preference.PreferenceManager
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.DrawableCompat
 import com.hnesslink.ride.TrackPoint
 import com.hnesslink.ride.Trip
-import com.hnesslink.export.FuelEconomyCalculator
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
@@ -41,7 +15,6 @@ import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
 import java.io.File
-import java.util.Locale
 
 enum class SpeedBand { SLOW, MEDIUM, FAST }
 
@@ -100,104 +73,7 @@ object TripMapColors {
     }
 }
 
-/** Full-screen map dialog showing one ride track. */
-@Composable
-fun TripMapDialog(trip: Trip, onClose: () -> Unit) {
-    Dialog(
-        onDismissRequest = onClose,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background,
-        ) {
-            val context = LocalContext.current
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Ride map",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        val economy = FuelEconomyCalculator.perRide(trip)
-                        Text(
-                            text = String.format(Locale.US, "%.2f km", trip.distanceMeters / 1000f) +
-                                " | ${trip.track.size} points | " +
-                                FuelEconomyCalculator.formatKmPerLitre(economy),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    TextButton(onClick = onClose) {
-                        Text("Close")
-                    }
-                }
-
-                if (trip.track.size < 2) {
-                    Text(
-                        text = "This ride has no GPS track to show. Trips recorded before the track feature have no points.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp),
-                    )
-                } else {
-                    AndroidView(
-                        factory = { ctx -> buildTripMap(ctx, trip) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        onRelease = { map ->
-                            try {
-                                map.onDetach()
-                            } catch (_: Exception) {
-                                // Map was already detached.
-                            }
-                        },
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    LegendDot(Color(0xFF2ECC71), "< 30 km/h")
-                    LegendDot(Color(0xFFF1C40F), "30-60 km/h")
-                    LegendDot(Color(0xFFE74C3C), "> 60 km/h")
-                }
-                Text(
-                    text = "Green pin = start, red pin = end. Map tiles come from OpenStreetMap and need internet.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun LegendDot(color: Color, label: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier
-                .size(10.dp)
-                .background(color, CircleShape),
-        )
-        Text(
-            text = "  $label",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-private fun configureOsmdroid(context: Context) {
+internal fun configureOsmdroid(context: Context) {
     try {
         val config = Configuration.getInstance()
         config.load(context, PreferenceManager.getDefaultSharedPreferences(context))
@@ -212,7 +88,7 @@ private fun configureOsmdroid(context: Context) {
     }
 }
 
-private fun buildTripMap(context: Context, trip: Trip): MapView {
+internal fun buildTripMap(context: Context, trip: Trip): MapView {
     configureOsmdroid(context)
     val map = MapView(context)
     map.setTileSource(TileSourceFactory.MAPNIK)
