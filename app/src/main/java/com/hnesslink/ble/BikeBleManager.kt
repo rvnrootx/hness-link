@@ -342,6 +342,20 @@ class BikeBleManager(context: Context) {
         _state.update { it.copy(logs = emptyList()) }
     }
 
+    /** Append a line from another component (Logger) to the debug panel. Safe from any thread. */
+    fun logExternal(direction: LogDirection, message: String) {
+        mainHandler.post {
+            appendLog(
+                DebugLogEntry(
+                    id = nextLogId++,
+                    timestampMs = System.currentTimeMillis(),
+                    direction = direction,
+                    label = message,
+                ),
+            )
+        }
+    }
+
     private fun handleNavigationInfo(info: NavigationInfo?, mapChanged: Boolean = false) {
         val old = _state.value.navigationInfo
         if (info == old) return

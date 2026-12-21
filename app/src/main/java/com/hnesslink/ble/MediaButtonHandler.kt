@@ -98,11 +98,19 @@ object MediaButtonHandler {
 
             BikeButton.SELECT -> {
                 flushPendingTap(context, log)
-                log(
-                    LogDirection.INFO,
-                    "Button raw=[$rawHex] ($name / enter). Action: PLAY_PAUSE (KEYCODE_MEDIA_PLAY_PAUSE).",
-                )
-                dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, log)
+                val handled = HnessLinkApp.from(context).mediaControl.togglePlayPause()
+                if (handled) {
+                    log(
+                        LogDirection.INFO,
+                        "Button raw=[$rawHex] ($name / enter). Action: PLAY_PAUSE via media session.",
+                    )
+                } else {
+                    log(
+                        LogDirection.INFO,
+                        "Button raw=[$rawHex] ($name / enter). Action: PLAY_PAUSE (KEYCODE_MEDIA_PLAY_PAUSE, no active media session).",
+                    )
+                    dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, log)
+                }
             }
 
             BikeButton.BACK -> {
@@ -196,11 +204,23 @@ object MediaButtonHandler {
                 } else {
                     "KEYCODE_MEDIA_PREVIOUS"
                 }
-                log(
-                    LogDirection.INFO,
-                    "Button raw=[$pendingRawHex] ($pendingName) short press. Action: $actionName ($keyName).",
-                )
-                dispatchMediaKey(context, keyCode, log)
+                val handled = if (code == BikeButton.NEXT.code) {
+                    HnessLinkApp.from(context).mediaControl.skipNext()
+                } else {
+                    HnessLinkApp.from(context).mediaControl.skipPrevious()
+                }
+                if (handled) {
+                    log(
+                        LogDirection.INFO,
+                        "Button raw=[$pendingRawHex] ($pendingName) short press. Action: $actionName via media session.",
+                    )
+                } else {
+                    log(
+                        LogDirection.INFO,
+                        "Button raw=[$pendingRawHex] ($pendingName) short press. Action: $actionName ($keyName, no active media session).",
+                    )
+                    dispatchMediaKey(context, keyCode, log)
+                }
                 pendingCode = 0
             }
         }

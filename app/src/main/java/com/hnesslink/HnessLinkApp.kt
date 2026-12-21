@@ -4,7 +4,10 @@ import android.app.Application
 import android.content.Context
 import com.hnesslink.assist.RiderAssistant
 import com.hnesslink.ble.BikeBleManager
+import com.hnesslink.ble.LogDirection
+import com.hnesslink.media.MediaControlManager
 import com.hnesslink.ride.RideStatsManager
+import com.hnesslink.util.Logger
 
 class HnessLinkApp : Application() {
 
@@ -12,6 +15,9 @@ class HnessLinkApp : Application() {
     val settings: AppSettings by lazy { AppSettings(this) }
     val assistant: RiderAssistant by lazy { RiderAssistant(this) }
     val batteryGuard: BatteryGuard by lazy { BatteryGuard(this) }
+    val mediaControl: MediaControlManager by lazy {
+        MediaControlManager(this) { direction, message -> Logger.log(direction, message) }
+    }
 
     val rideStats: RideStatsManager by lazy {
         RideStatsManager(
@@ -23,6 +29,10 @@ class HnessLinkApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Newer components log through Logger; mirror those lines into the debug panel.
+        Logger.sink = { direction: LogDirection, message: String ->
+            bikeBleManager.logExternal(direction, message)
+        }
         // Start watching phone battery early.
         batteryGuard.onLowPower = { low ->
             android.util.Log.i("HnessLink", if (low) "Low power mode on." else "Low power mode off.")

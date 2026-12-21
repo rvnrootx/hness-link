@@ -11,8 +11,10 @@ import android.content.Intent
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import com.hnesslink.HnessLinkApp
 import com.hnesslink.MainActivity
 import com.hnesslink.R
+import com.hnesslink.util.Logger
 
 /**
  * Keeps the process alive while a bike session is active.
@@ -28,6 +30,9 @@ class BikeConnectionService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        // MediaController lives in the foreground service so it survives screen-off.
+        HnessLinkApp.from(this).mediaControl.start()
+        Logger.info("Foreground service started.")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -37,6 +42,8 @@ class BikeConnectionService : Service() {
     }
 
     override fun onDestroy() {
+        HnessLinkApp.from(this).mediaControl.stop()
+        Logger.info("Foreground service stopped.")
         releaseWakeLock()
         super.onDestroy()
     }
