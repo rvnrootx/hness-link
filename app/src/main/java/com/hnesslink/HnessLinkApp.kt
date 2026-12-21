@@ -11,6 +11,7 @@ import com.hnesslink.ble.LogDirection
 import com.hnesslink.export.FuelEconomyCalculator
 import com.hnesslink.export.FuelEconomyStore
 import com.hnesslink.media.MediaControlManager
+import com.hnesslink.obd.ObdManager
 import com.hnesslink.ride.RideStatsManager
 import com.hnesslink.util.Logger
 import com.hnesslink.weather.WeatherService
@@ -33,6 +34,13 @@ class HnessLinkApp : Application() {
         MediaControlManager(this) { direction, message -> Logger.log(direction, message) }
     }
     val weatherService: WeatherService by lazy { WeatherService() }
+    val obdManager: ObdManager by lazy {
+        ObdManager(
+            context = this,
+            isHeavyTasksAllowed = { batteryGuard.state.value.heavyTasksAllowed },
+            log = { direction, message -> Logger.log(direction, message) },
+        )
+    }
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -55,6 +63,9 @@ class HnessLinkApp : Application() {
             android.util.Log.i("HnessLink", if (low) "Low power mode on." else "Low power mode off.")
         }
         batteryGuard.onSpeak = { text -> assistant.speak(text) }
+        batteryGuard.onHeavyTasksAllowed = { allowed ->
+            obdManager.setHeavyTasksAllowed(allowed)
+        }
     }
 
     fun onBikeConnected() {

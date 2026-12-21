@@ -39,6 +39,8 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -111,6 +113,7 @@ fun HnessLinkScreen() {
 
     var debugVisible by rememberSaveable { mutableStateOf(false) }
     var pendingScan by rememberSaveable { mutableStateOf(false) }
+    var selectedTab by rememberSaveable { mutableStateOf(0) }
     var notificationAccess by remember { mutableStateOf(notificationListenerEnabled(context)) }
     var hasLocation by remember { mutableStateOf(BlePermissions.hasLocation(context)) }
 
@@ -191,6 +194,29 @@ fun HnessLinkScreen() {
                 DisconnectedBanner(onRetry = requestScan)
             }
 
+            TabRow(
+                selectedTabIndex = selectedTab,
+                containerColor = MaterialTheme.colorScheme.background,
+            ) {
+                Tab(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    text = { Text("Ride") },
+                )
+                Tab(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    text = { Text("OBD") },
+                )
+            }
+
+            if (selectedTab == 1) {
+                ObdScreen(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                )
+            } else {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -304,11 +330,12 @@ fun HnessLinkScreen() {
 
                 item(key = "footer") {
                     Text(
-                        text = "Experimental build. Media buttons, Google Maps and Organic Maps guidance, bike dash display, calls and messages, ride stats, service reminders and battery guard. Test while parked.",
+                        text = "Experimental build. Media buttons, Google Maps and Organic Maps guidance, bike dash display, calls and messages, ride stats, service reminders, weather, OBD scan and battery guard. Test while parked.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
             }
         }
     }

@@ -15,6 +15,8 @@ data class BatteryState(
     val levelPercent: Int? = null,
     val charging: Boolean = false,
     val lowPower: Boolean = false,
+    /** False below 20% while not charging: OBD polling and crash detection pause. */
+    val heavyTasksAllowed: Boolean = true,
 )
 
 /**
@@ -31,6 +33,7 @@ class BatteryGuard(context: Context) {
 
     var onLowPower: (Boolean) -> Unit = {}
     var onSpeak: (String) -> Unit = {}
+    var onHeavyTasksAllowed: (Boolean) -> Unit = {}
 
     private var warned20 = false
     private var warned10 = false
@@ -76,9 +79,19 @@ class BatteryGuard(context: Context) {
             warned10 = false
         }
         val low = !charging && percent <= 10
+        val heavyAllowed = charging || percent >= 20
         val wasLow = _state.value.lowPower
-        _state.update { it.copy(levelPercent = percent, charging = charging, lowPower = low) }
+        val wasHeavy = _state.value.heavyTasksAllowed
+        _state.update {
+            it.copy(
+                levelPercent = percent,
+                charging = charging,
+                lowPower = low,
+                heavyTasksAllowed = heavyAllowed,
+            )
+        }
         if (low != wasLow) onLowPower(low)
+        if (heavyAllowed != wasHeavy) onHeavyTasksAllowed(heavyAllowed)
 
         if (!announce) return
         if (!charging && percent <= 20 && percent > 10 && !warned20) {
