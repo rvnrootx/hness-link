@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,11 +52,20 @@ fun MusicScreen(vm: HnessViewModel) {
     val music = state.music
     val apps = settingsState.musicApps
     val selectedPackage = settingsState.settings.musicAppPackage
+    val activePackage = music.activePackage
+    val activeLabel = activePackage?.let { pkg ->
+        apps.firstOrNull { it.packageName == pkg }?.label ?: pkg
+    }
     val selectedLabel = when {
-        selectedPackage.isBlank() -> stringResource(R.string.rs_any_music_app)
-        else -> apps.firstOrNull { it.packageName == selectedPackage }?.label ?: selectedPackage
+        selectedPackage.isNotBlank() -> apps.firstOrNull { it.packageName == selectedPackage }?.label ?: selectedPackage
+        activeLabel != null -> activeLabel
+        else -> stringResource(R.string.settings_music_auto)
     }
     var showPicker by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        vm.refreshSettingsExtras()
+    }
 
     Column(
         modifier = Modifier
@@ -81,7 +91,7 @@ fun MusicScreen(vm: HnessViewModel) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(R.string.rs_music_app_label, selectedLabel),
+                    text = stringResource(R.string.rs_active_player_label, selectedLabel),
                     fontSize = 15.sp,
                     color = HnessColors.TextPrimary,
                     maxLines = 1,
@@ -181,9 +191,11 @@ fun MusicScreen(vm: HnessViewModel) {
     if (showPicker) {
         AlertDialog(
             onDismissRequest = { showPicker = false },
-            title = { Text(stringResource(R.string.settings_music_app)) },
+            title = { Text(stringResource(R.string.rs_active_player)) },
             text = {
-                Column {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                ) {
                     MusicAppRow(
                         label = stringResource(R.string.settings_music_auto),
                         selected = selectedPackage.isBlank(),
@@ -193,8 +205,13 @@ fun MusicScreen(vm: HnessViewModel) {
                         },
                     )
                     apps.forEach { app ->
+                        val label = if (app.packageName == activePackage) {
+                            "${app.label} (${stringResource(R.string.rs_playing)})"
+                        } else {
+                            app.label
+                        }
                         MusicAppRow(
-                            label = app.label,
+                            label = label,
                             selected = selectedPackage == app.packageName,
                             onClick = {
                                 vm.setMusicAppPackage(app.packageName)

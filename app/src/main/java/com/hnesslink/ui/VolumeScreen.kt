@@ -16,18 +16,16 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hnesslink.R
 import com.hnesslink.ui.theme.HnessColors
 import kotlin.math.roundToInt
@@ -35,8 +33,13 @@ import kotlin.math.roundToInt
 /** RoadSync-style volume screen with one big slider. */
 @Composable
 fun VolumeScreen(vm: HnessViewModel) {
-    var volume by remember { mutableStateOf(vm.mediaVolume()) }
-    val max = volume.second.coerceAtLeast(1)
+    val volumeState by vm.mediaVolumeState.collectAsStateWithLifecycle()
+    val current = volumeState.first
+    val max = volumeState.second.coerceAtLeast(1)
+
+    LaunchedEffect(Unit) {
+        vm.refreshMediaVolume()
+    }
 
     Column(
         modifier = Modifier
@@ -76,11 +79,8 @@ fun VolumeScreen(vm: HnessViewModel) {
             )
             Spacer(Modifier.height(36.dp))
             Slider(
-                value = volume.first.toFloat(),
-                onValueChange = { value ->
-                    vm.setMediaVolume(value.roundToInt())
-                    volume = vm.mediaVolume()
-                },
+                value = current.toFloat(),
+                onValueChange = { value -> vm.setMediaVolume(value.roundToInt()) },
                 valueRange = 0f..max.toFloat(),
                 steps = (max - 1).coerceAtLeast(0),
                 colors = SliderDefaults.colors(
@@ -94,7 +94,7 @@ fun VolumeScreen(vm: HnessViewModel) {
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "${volume.first * 100 / max}%",
+                text = "${current * 100 / max}%",
                 fontSize = 22.sp,
                 color = HnessColors.TextSecondary,
             )

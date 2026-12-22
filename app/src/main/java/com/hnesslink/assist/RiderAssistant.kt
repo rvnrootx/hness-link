@@ -5,18 +5,13 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
 import android.provider.Telephony
 import android.service.notification.StatusBarNotification
-import android.speech.tts.TextToSpeech
-import com.hnesslink.HnessLinkApp
 import com.hnesslink.ble.LogDirection
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import java.util.ArrayDeque
 import java.util.Locale
 
 data class ActiveCall(
@@ -40,96 +35,18 @@ data class AssistState(
 )
 
 /**
- * Phase 4: calls, SMS and WhatsApp.
+ * Calls and messages through the notification listener.
  *
- * Reads call and message notifications through the notification listener,
- * speaks them with TTS, and lets the handlebar buttons answer/reject a call or
- * start a reply/dismiss a message.
+ * Lets the handlebar keys answer/reject a call and reply to/dismiss a message,
+ * like Honda RoadSync. No text-to-speech is used.
  */
 class RiderAssistant(context: Context) {
 
     private val appContext = context.applicationContext
-    private val settings get() = HnessLinkApp.from(appContext).settings
-    private val handler = Handler(Looper.getMainLooper())
     private val _state = MutableStateFlow(AssistState())
     val state: StateFlow<AssistState> = _state.asStateFlow()
 
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
-    private var speechRate: Float = 1.0f
-
-    /** Voice speed set in Settings (0.5x to 2.0x). */
-    fun setSpeechRate(rate: Float) {
-        speechRate = rate.coerceIn(0.5f, 2.0f)
-        try {
-            tts?.setSpeechRate(speechRate)
-        } catch (_: Exception) {
-            // Engine not ready.
-        }
-    }
-    private val pendingSpeech = ArrayDeque<String>()
     private var lastAnnounced: String? = null
-
-    // ---------------------------------------------------------------------
-    // Text to speech
-    // ---------------------------------------------------------------------
-
-    fun speak(text: String) {
-        if (text.isBlank()) return
-        handler.post { speakMain(text) }
-    }
-
-    fun stopSpeaking() {
-        handler.post {
-            pendingSpeech.clear()
-            try {
-                tts?.stop()
-            } catch (_: Exception) {
-                // Engine not ready.
-            }
-        }
-    }
-
-    private fun speakMain(text: String) {
-        val engine = ensureTts()
-        if (ttsReady && engine != null) {
-            try {
-                engine.speak(text, TextToSpeech.QUEUE_ADD, null, "hnesslink")
-            } catch (_: Exception) {
-                // Ignore TTS errors so the app never crashes.
-            }
-        } else {
-            pendingSpeech.addLast(text)
-        }
-    }
-
-    private fun ensureTts(): TextToSpeech? {
-        if (tts == null) {
-            tts = TextToSpeech(appContext) { status ->
-                if (status == TextToSpeech.SUCCESS) {
-                    try {
-                        tts?.language = Locale.getDefault()
-                    } catch (_: Exception) {
-                        // Keep the default engine language.
-                    }
-                    ttsReady = true
-                    try {
-                        tts?.setSpeechRate(speechRate)
-                    } catch (_: Exception) {
-                        // Keep default rate.
-                    }
-                    while (pendingSpeech.isNotEmpty()) {
-                        try {
-                            tts?.speak(pendingSpeech.removeFirst(), TextToSpeech.QUEUE_ADD, null, "hnesslink")
-                        } catch (_: Exception) {
-                            pendingSpeech.clear()
-                        }
-                    }
-                }
-            }
-        }
-        return tts
-    }
 
     // ---------------------------------------------------------------------
     // Notification listener hooks
@@ -164,9 +81,6 @@ class RiderAssistant(context: Context) {
                         ),
                     )
                 }
-                if (settings.state.value.speakCalls) {
-                    speak("Incoming call from $caller")
-                }
             }
             return true
         }
@@ -193,10 +107,6 @@ class RiderAssistant(context: Context) {
                     openIntent = notification.contentIntent,
                 ),
             )
-        }
-        if (settings.state.value.speakMessages) {
-            val spoken = if (text.length > 200) text.take(200) + "..." else text
-            speak("Message from $sender. $spoken")
         }
         return true
     }
@@ -228,13 +138,11 @@ class RiderAssistant(context: Context) {
     }
 
     fun dismissActiveMessage() {
-        stopSpeaking()
         _state.update { it.copy(activeMessage = null) }
     }
 
     fun openActiveMessageReply() {
         val message = _state.value.activeMessage ?: return
-        stopSpeaking()
         openReply(appContext, message) { _, _ -> }
         _state.update { it.copy(activeMessage = null) }
     }
@@ -274,14 +182,12 @@ class RiderAssistant(context: Context) {
         if (message != null) {
             return when (code) {
                 BUTTON_SELECT -> {
-                    stopSpeaking()
                     openReply(context, message, log)
                     _state.update { it.copy(activeMessage = null) }
                     true
                 }
 
                 BUTTON_BACK -> {
-                    stopSpeaking()
                     log(LogDirection.INFO, "Message from ${message.sender}: dismissed (back).")
                     _state.update { it.copy(activeMessage = null) }
                     true

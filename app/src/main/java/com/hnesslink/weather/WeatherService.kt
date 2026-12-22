@@ -160,18 +160,6 @@ class WeatherService(
         }
 
         fun tempText(tempC: Double): String = String.format(Locale.US, "%.0f", tempC)
-
-        /** Sentence spoken when navigation starts. Destination part is added when known. */
-        fun navStartSpeech(current: Weather, destination: Weather?): String {
-            val base = "Current temperature ${tempText(current.temperatureC)} degrees, " +
-                current.condition.lowercase(Locale.US) + "."
-            return if (destination == null) {
-                base
-            } else {
-                base + " At destination: ${tempText(destination.temperatureC)} degrees, " +
-                    destination.condition.lowercase(Locale.US) + "."
-            }
-        }
     }
 }
 

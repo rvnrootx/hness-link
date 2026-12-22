@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -21,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -59,6 +62,83 @@ fun RsCircleButton(
     }
 }
 
+/** Square Navigation tile with a live map preview inside. */
+@Composable
+fun RsNavMenuTile(
+    label: String,
+    iconRes: Int,
+    iconTint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    detail: String? = null,
+    mapContent: @Composable () -> Unit = {},
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .clip(shape)
+            .background(HnessColors.Surface)
+            .then(
+                if (selected) Modifier.border(2.dp, HnessColors.Mint, shape) else Modifier,
+            ),
+    ) {
+        mapContent()
+        // Transparent layer so a tap still opens Navigation while the map is under it.
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clickable(onClick = onClick),
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(150.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, Color(0xE60B100F)),
+                    ),
+                ),
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(horizontal = 22.dp, vertical = 18.dp),
+        ) {
+            if (!detail.isNullOrBlank()) {
+                Text(
+                    text = detail,
+                    fontSize = 16.sp,
+                    color = HnessColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(4.dp))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(34.dp),
+                )
+                Spacer(Modifier.width(14.dp))
+                Text(
+                    text = label,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = HnessColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
 /** Large dark menu tile with a coloured icon and big label. */
 @Composable
 fun RsMenuTile(
@@ -67,17 +147,17 @@ fun RsMenuTile(
     iconTint: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    outlined: Boolean = false,
+    selected: Boolean = false,
 ) {
     val shape = RoundedCornerShape(16.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(92.dp)
+            .height(84.dp)
             .clip(shape)
             .background(HnessColors.Surface)
             .then(
-                if (outlined) Modifier.border(1.5.dp, HnessColors.Mint, shape) else Modifier,
+                if (selected) Modifier.border(2.dp, HnessColors.Mint, shape) else Modifier,
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 26.dp),
@@ -196,12 +276,17 @@ fun RsListTile(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     trailing: String? = null,
+    selected: Boolean = false,
 ) {
+    val shape = RoundedCornerShape(14.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(shape)
             .background(HnessColors.Surface)
+            .then(
+                if (selected) Modifier.border(2.dp, HnessColors.Mint, shape) else Modifier,
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 22.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,

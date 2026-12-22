@@ -11,9 +11,11 @@ import com.hnesslink.MapApp
  * messages. The user must allow notification access for HnessLink in Android
  * settings.
  *
- * Every navigation notification is logged with its raw title and text. Only the
- * map app selected in settings is parsed. Notifications with a format the app
- * does not know are logged and ignored.
+ * Every navigation notification is logged with its raw title and text,
+ * including apps HnessLink does not know. Google Maps and Organic Maps have
+ * dedicated parsers. Other apps use [GenericNavigationParser]: a turn is shown
+ * only when the notification text has a turn instruction; otherwise HnessLink
+ * uses voice-only mode.
  */
 class GoogleMapsNavigationListener : NotificationListenerService() {
 
@@ -60,6 +62,7 @@ class GoogleMapsNavigationListener : NotificationListenerService() {
             handlePosted(sbn)
             return
         }
+        logUnknownRawIfNavLike(sbn)
         try {
             assistant.onNotification(this, sbn)
         } catch (_: Throwable) {
@@ -81,6 +84,10 @@ class GoogleMapsNavigationListener : NotificationListenerService() {
         }
     }
 
+    private fun isKnownNavigationPackage(pkg: String): Boolean =
+        pkg == GoogleMapsNavigationParser.MAPS_PACKAGE ||
+            pkg == OrganicMapsNavigationParser.ORGANIC_PACKAGE
+
     private fun isNavigationNotification(sbn: StatusBarNotification): Boolean {
         val notification = sbn.notification ?: return false
         return when (sbn.packageName) {
@@ -89,22 +96,49 @@ class GoogleMapsNavigationListener : NotificationListenerService() {
             else -> {
                 if (notification.category == Notification.CATEGORY_NAVIGATION) return true
                 val channel = notification.channelId.orEmpty()
-                channel.equals("navigation", ignoreCase = true) ||
-                    channel.contains("navigation", ignoreCase = true)
+                channel.contains("navigation", ignoreCase = true) ||
+                    channel.contains("nav", ignoreCase = true) ||
+                    channel.contains("guidance", ignoreCase = true) ||
+                    channel.contains("route", ignoreCase = true)
             }
         }
+    }
+
+    /** Logs raw data for notifications from unknown apps that look like navigation. */
+    private fun logUnknownRawIfNavLike(sbn: StatusBarNotification) {
+        val pkg = sbn.packageName
+        if (isKnownNavigationPackage(pkg)) return
+        val notification = sbn.notification ?: return
+        val title = rawTitle(sbn)
+        val text = rawText(sbn)
+        val category = notification.category.orEmpty()
+        val channel = notification.channelId.orEmpty()
+        val looksNav = category == Notification.CATEGORY_NAVIGATION ||
+            channel.contains("nav", ignoreCase = true) ||
+            GenericNavigationParser.looksLikeTurn("$title $text")
+        if (!looksNav) return
+        val key = "$pkg|${sbn.key}|$title|$text|$category|$channel"
+        if (key == lastRawLogKey) return
+        lastRawLogKey = key
+        manager.logNavigation(
+            "Raw notification $pkg: category=\"$category\" channel=\"$channel\" " +
+                "title=\"$title\" text=\"$text\" extras=\"${rawExtraText(sbn)}\"",
+        )
     }
 
     private fun handlePosted(sbn: StatusBarNotification) {
         val pkg = sbn.packageName
         val title = rawTitle(sbn)
         val text = rawText(sbn)
+        val extra = rawExtraText(sbn)
 
-        // Log the raw title and text of any navigation notification while a route is active.
-        val logKey = "$pkg|${sbn.key}|$title|$text"
+        // Log the raw content of every navigation notification.
+        val logKey = "$pkg|${sbn.key}|$title|$text|$extra"
         if (logKey != lastRawLogKey) {
             lastRawLogKey = logKey
-            manager.logNavigation("Nav notification $pkg: title=\"$title\" text=\"$text\"")
+            manager.logNavigation(
+                "Nav notification $pkg: title=\"$title\" text=\"$text\" extras=\"$extra\"",
+            )
         }
 
         val selected = settings.state.value.mapApp
@@ -113,15 +147,23 @@ class GoogleMapsNavigationListener : NotificationListenerService() {
                 selected == MapApp.GOOGLE_MAPS || selected == MapApp.ANY
             OrganicMapsNavigationParser.ORGANIC_PACKAGE ->
                 selected == MapApp.ORGANIC_MAPS || selected == MapApp.ANY
-            else -> false
+            else -> selected == MapApp.ANY
         }
         if (!allowed) return
 
+        val source = packageLabel(pkg)
         val info = try {
             when (pkg) {
                 GoogleMapsNavigationParser.MAPS_PACKAGE -> GoogleMapsNavigationParser.parse(this, sbn)
                 OrganicMapsNavigationParser.ORGANIC_PACKAGE -> OrganicMapsNavigationParser.parse(this, sbn)
-                else -> null
+                else -> GenericNavigationParser.parse(
+                    title = title,
+                    text = text,
+                    bigText = extraText(sbn, Notification.EXTRA_BIG_TEXT),
+                    subText = extraText(sbn, Notification.EXTRA_SUB_TEXT),
+                    infoText = extraText(sbn, Notification.EXTRA_INFO_TEXT),
+                    source = source,
+                )
             }
         } catch (_: Throwable) {
             null
@@ -130,8 +172,18 @@ class GoogleMapsNavigationListener : NotificationListenerService() {
             manager.logNavigation("Navigation notification from $pkg ignored: unknown format.")
             return
         }
+        if (info.voiceOnly) {
+            manager.logNavigation("Navigation $pkg: voice only (notification has no turn).")
+        }
         currentKey = sbn.key
         manager.updateNavigationInfo(info)
+    }
+
+    private fun packageLabel(pkg: String): String = try {
+        val pm = packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+    } catch (_: Throwable) {
+        pkg
     }
 
     private fun rawTitle(sbn: StatusBarNotification): String = try {
@@ -146,6 +198,28 @@ class GoogleMapsNavigationListener : NotificationListenerService() {
             Notification.EXTRA_TEXT,
             Notification.EXTRA_BIG_TEXT,
             Notification.EXTRA_SUB_TEXT,
+            Notification.EXTRA_INFO_TEXT,
+        ).mapNotNull { key ->
+            sbn.notification?.extras?.getCharSequence(key)
+                ?.toString()?.replace('\n', ' ')?.trim()?.takeIf { it.isNotEmpty() }
+        }.joinToString(" | ")
+    } catch (_: Throwable) {
+        ""
+    }
+
+    private fun extraText(sbn: StatusBarNotification, key: String): String = try {
+        sbn.notification?.extras?.getCharSequence(key)
+            ?.toString()?.replace('\n', ' ')?.trim().orEmpty()
+    } catch (_: Throwable) {
+        ""
+    }
+
+    private fun rawExtraText(sbn: StatusBarNotification): String = try {
+        listOf(
+            Notification.EXTRA_BIG_TEXT,
+            Notification.EXTRA_SUB_TEXT,
+            Notification.EXTRA_INFO_TEXT,
+            Notification.EXTRA_SUMMARY_TEXT,
         ).mapNotNull { key ->
             sbn.notification?.extras?.getCharSequence(key)
                 ?.toString()?.replace('\n', ' ')?.trim()?.takeIf { it.isNotEmpty() }

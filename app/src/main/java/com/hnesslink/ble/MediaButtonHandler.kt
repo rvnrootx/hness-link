@@ -9,33 +9,27 @@ import android.view.KeyEvent
 import com.hnesslink.HnessLinkApp
 
 /**
- * Phase 2: handlebar media control.
+ * Handlebar bike keys on Data.Buttons.
  *
- * Parses the button bytes the bike sends on Data.Buttons and sends standard
- * Android media key events through AudioManager.dispatchMediaKeyEvent. Any media
- * app that listens to the platform media session (Spotify, YouTube Music, ...)
- * receives them, so no media app is hardcoded.
+ * Raw byte mapping (confirmed on a real CB350 H'ness):
+ *   0x01 = Up    (Honda PREVIOUS)  single = previous item / previous track
+ *                                   double = media volume UP
+ *   0x02 = Down  (Honda NEXT)      single = next item / next track
+ *                                   double = media volume DOWN
+ *   0x03 = Back                    reject call / dismiss message / return to menu
+ *   0x04 = Enter                   answer call / reply / open tile / play-pause
+ *   0x09/0x0A = dash mode buttons  (not UI keys)
  *
- * Handlebar mapping:
- *   up    (0x02 NEXT)     = next track      (KEYCODE_MEDIA_NEXT)
- *   down  (0x01 PREVIOUS) = previous track  (KEYCODE_MEDIA_PREVIOUS)
- *   enter (0x04 SELECT)   = play/pause      (KEYCODE_MEDIA_PLAY_PAUSE)
- *   back  (0x03 BACK)     = reserved (no action yet)
+ * Up/Down double press is the volume shortcut. A single press waits
+ * [TAP_DELAY_MS] so a second press can be detected. On the Volume screen a
+ * single press changes the volume immediately.
  *
- * The bike sends one byte per press. It sends no repeat bytes and no release
- * byte while a switch is held, so a long press cannot be detected on the phone.
- * Volume therefore uses a double press of up/down: two presses within
- * [TAP_DELAY_MS] change the Android media stream volume (STREAM_MUSIC).
- * A single press waits [TAP_DELAY_MS] for a possible second press, then sends
- * next/previous track. The window is 550 ms because real handlebar double
- * presses can be slower than 350 ms.
- *
- * Nothing here requires an active media app. All calls are guarded so a press
- * with no media app never crashes the connection.
+ * The UI ViewModel handles screen navigation first through [BikeKeyHandler].
+ * Calls and messages take Enter/Back globally before the screen handler.
  */
 object MediaButtonHandler {
 
-    /** Wait before a single press sends next/previous; also the double-press window. */
+    /** Wait before a single press is sent; also the double-press window. */
     private const val TAP_DELAY_MS = 550L
 
     private val handler = Handler(Looper.getMainLooper())
@@ -45,18 +39,18 @@ object MediaButtonHandler {
     private var pendingRawHex: String = ""
     private var pendingTap: Runnable? = null
 
-    /** Vendor buttons the bike can send. */
-    enum class BikeButton(val code: Int, val label: String, val handlebar: String) {
-        PREVIOUS(0x01, "PREVIOUS", "down"),
-        NEXT(0x02, "NEXT", "up"),
-        BACK(0x03, "BACK", "back"),
-        SELECT(0x04, "SELECT", "enter"),
-        VOLUME_UP(0x05, "VOLUME+", "volume+"),
-        VOLUME_DOWN(0x06, "VOLUME-", "volume-"),
-        MUTE(0x07, "MUTE", "mute"),
-        MENU(0x08, "MENU", "menu"),
-        MODE_PHONE(0x09, "MODE -> PHONE", "mode"),
-        MODE_SCOOTER(0x0A, "MODE -> SCOOTER", "mode"),
+    /** Bike buttons the bike can send. */
+    enum class BikeButton(val code: Int, val label: String) {
+        UP(0x01, "UP"),
+        DOWN(0x02, "DOWN"),
+        BACK(0x03, "BACK"),
+        ENTER(0x04, "ENTER"),
+        VOLUME_UP(0x05, "VOLUME+"),
+        VOLUME_DOWN(0x06, "VOLUME-"),
+        MUTE(0x07, "MUTE"),
+        MENU(0x08, "MENU"),
+        MODE_PHONE(0x09, "MODE -> PHONE"),
+        MODE_SCOOTER(0x0A, "MODE -> SCOOTER"),
         ;
 
         companion object {
@@ -85,21 +79,40 @@ object MediaButtonHandler {
         }
         val button = BikeButton.fromCode(code)
         val name = button?.label ?: String.format(java.util.Locale.US, "UNKNOWN_0x%02X", code)
+        val app = HnessLinkApp.from(context)
+        val ui = app.bikeKeyHandler
 
-        // Calls and messages take enter/back first; media keys still work for other buttons.
-        if (button != null &&
-            HnessLinkApp.from(context).assistant.handleButton(context, button.code, log)
-        ) return
+        // Calls and messages take Enter/Back first, on every screen.
+        if (button == BikeButton.ENTER || button == BikeButton.BACK) {
+            flushPendingTap(context, log)
+            if (app.assistant.handleButton(context, code, log)) {
+                log(LogDirection.INFO, "Button raw=[$rawHex] ($name). Action: call/message handled.")
+                return
+            }
+        }
 
         when (button) {
-            BikeButton.NEXT, BikeButton.PREVIOUS -> {
+            BikeButton.UP, BikeButton.DOWN -> {
+                if (ui != null && ui.wantsImmediateUpDown() && ui.onUpDownImmediate(code)) {
+                    val dir = if (button == BikeButton.UP) "UP" else "DOWN"
+                    log(
+                        LogDirection.INFO,
+                        "Button raw=[$rawHex] ($name). Action: volume $dir (Volume screen).",
+                    )
+                    return
+                }
                 handleTrackButton(context, code, name, rawHex, log)
             }
 
-            BikeButton.SELECT -> {
+            BikeButton.ENTER -> {
                 flushPendingTap(context, log)
-                val handled = HnessLinkApp.from(context).mediaControl.togglePlayPause()
+                val handled = ui?.onKey(code) ?: false
                 if (handled) {
+                    log(LogDirection.INFO, "Button raw=[$rawHex] ($name). Action: handled by current screen.")
+                    return
+                }
+                val mediaHandled = app.mediaControl.togglePlayPause()
+                if (mediaHandled) {
                     log(
                         LogDirection.INFO,
                         "Button raw=[$rawHex] ($name / enter). Action: PLAY_PAUSE via media session.",
@@ -115,9 +128,10 @@ object MediaButtonHandler {
 
             BikeButton.BACK -> {
                 flushPendingTap(context, log)
+                val handled = ui?.onKey(code) ?: false
                 log(
                     LogDirection.INFO,
-                    "Button raw=[$rawHex] ($name / back). Action: reserved (no action).",
+                    "Button raw=[$rawHex] ($name). Action: ${if (handled) "screen handled" else "no action"}.",
                 )
             }
 
@@ -137,7 +151,7 @@ object MediaButtonHandler {
                 flushPendingTap(context, log)
                 log(
                     LogDirection.INFO,
-                    "Button raw=[$rawHex] ($name). Action: none (not mapped to media).",
+                    "Button raw=[$rawHex] ($name). Action: none (not a UI key).",
                 )
             }
         }
@@ -150,7 +164,7 @@ object MediaButtonHandler {
     }
 
     // -------------------------------------------------------------------------
-    // Up/down: single press = track change, double press = media stream volume
+    // Up/down: single press = screen action / track, double press = volume
     // -------------------------------------------------------------------------
 
     private fun handleTrackButton(
@@ -160,19 +174,17 @@ object MediaButtonHandler {
         rawHex: String,
         log: (LogDirection, String) -> Unit,
     ) {
-        // Second press of the same switch within TAP_DELAY_MS: volume, not a track change.
+        val app = HnessLinkApp.from(context)
+
+        // Second press of the same switch within TAP_DELAY_MS: volume, not a single action.
         if (pendingTap != null && pendingCode == code) {
             cancelPendingTap()
             pendingCode = 0
-            val direction = if (code == BikeButton.NEXT.code) "UP" else "DOWN"
-            val adjust = if (code == BikeButton.NEXT.code) {
-                AudioManager.ADJUST_RAISE
-            } else {
-                AudioManager.ADJUST_LOWER
-            }
+            val isUp = code == BikeButton.UP.code
+            val adjust = if (isUp) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
             log(
                 LogDirection.INFO,
-                "Button raw=[$rawHex] ($name) double press. Action: media stream volume $direction.",
+                "Button raw=[$rawHex] ($name) double press. Action: media stream volume ${if (isUp) "UP" else "DOWN"}.",
             )
             adjustMediaVolume(context, adjust, log)
             return
@@ -193,33 +205,34 @@ object MediaButtonHandler {
         val tap = Runnable {
             pendingTap = null
             if (pendingCode == code) {
-                val keyCode = if (code == BikeButton.NEXT.code) {
-                    KeyEvent.KEYCODE_MEDIA_NEXT
-                } else {
-                    KeyEvent.KEYCODE_MEDIA_PREVIOUS
-                }
-                val actionName = if (code == BikeButton.NEXT.code) "NEXT_TRACK" else "PREVIOUS_TRACK"
-                val keyName = if (code == BikeButton.NEXT.code) {
-                    "KEYCODE_MEDIA_NEXT"
-                } else {
-                    "KEYCODE_MEDIA_PREVIOUS"
-                }
-                val handled = if (code == BikeButton.NEXT.code) {
-                    HnessLinkApp.from(context).mediaControl.skipNext()
-                } else {
-                    HnessLinkApp.from(context).mediaControl.skipPrevious()
-                }
-                if (handled) {
+                val handledByUi = app.bikeKeyHandler?.onUpDownSingle(code) ?: false
+                if (handledByUi) {
                     log(
                         LogDirection.INFO,
-                        "Button raw=[$pendingRawHex] ($pendingName) short press. Action: $actionName via media session.",
+                        "Button raw=[$pendingRawHex] ($pendingName) single press. Action: handled by current screen.",
                     )
                 } else {
-                    log(
-                        LogDirection.INFO,
-                        "Button raw=[$pendingRawHex] ($pendingName) short press. Action: $actionName ($keyName, no active media session).",
-                    )
-                    dispatchMediaKey(context, keyCode, log)
+                    val isUp = code == BikeButton.UP.code
+                    val keyCode = if (isUp) KeyEvent.KEYCODE_MEDIA_PREVIOUS else KeyEvent.KEYCODE_MEDIA_NEXT
+                    val actionName = if (isUp) "PREVIOUS_TRACK" else "NEXT_TRACK"
+                    val keyName = if (isUp) "KEYCODE_MEDIA_PREVIOUS" else "KEYCODE_MEDIA_NEXT"
+                    val handled = if (isUp) {
+                        app.mediaControl.skipPrevious()
+                    } else {
+                        app.mediaControl.skipNext()
+                    }
+                    if (handled) {
+                        log(
+                            LogDirection.INFO,
+                            "Button raw=[$pendingRawHex] ($pendingName) single press. Action: $actionName via media session.",
+                        )
+                    } else {
+                        log(
+                            LogDirection.INFO,
+                            "Button raw=[$pendingRawHex] ($pendingName) single press. Action: $actionName ($keyName, no active media session).",
+                        )
+                        dispatchMediaKey(context, keyCode, log)
+                    }
                 }
                 pendingCode = 0
             }

@@ -1,52 +1,56 @@
 package com.hnesslink.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Bundle
+import android.os.Looper
 import android.provider.CallLog
+import android.provider.Settings
 import android.provider.Telephony
+import android.speech.RecognizerIntent
 import android.telephony.SmsManager
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.hnesslink.AppSettings
 import com.hnesslink.AppSettingsState
 import com.hnesslink.FontSizeSetting
 import com.hnesslink.HnessLinkApp
 import com.hnesslink.MapApp
+import com.hnesslink.R
 import com.hnesslink.assist.AssistState
-import com.hnesslink.ble.BikeConnectionService
-import com.hnesslink.ble.BikeConnectionState
-import com.hnesslink.ble.BlePermissions
+import com.hnesslink.ble.BikeKeyCode
+import com.hnesslink.ble.BikeKeyHandler
 import com.hnesslink.ble.ConnectionPhase
-import com.hnesslink.ble.DebugLogEntry
-import com.hnesslink.ble.LogDirection
-import com.hnesslink.crash.CrashPhase
-import com.hnesslink.crash.CrashState
 import com.hnesslink.data.FavoriteContact
 import com.hnesslink.data.FavoritePlace
 import com.hnesslink.data.FavoritesState
 import com.hnesslink.data.RecentDestination
-import com.hnesslink.data.TripSummary
-import com.hnesslink.export.GpxExporter
+import com.hnesslink.export.ExportFormat
+import com.hnesslink.export.TripExporter
 import com.hnesslink.media.MediaControlState
 import com.hnesslink.model.Weather
 import com.hnesslink.nav.NavigationInfo
-import com.hnesslink.obd.ObdDevice
-import com.hnesslink.obd.ObdState
-import com.hnesslink.ride.RideStatsState
+import com.hnesslink.ride.ActiveTrip
 import com.hnesslink.ride.TrackPoint
 import com.hnesslink.ride.Trip
 import com.hnesslink.util.Logger
 import com.hnesslink.weather.WeatherState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -67,6 +71,7 @@ enum class AppScreen(val route: String) {
     VOLUME("volume"),
     RIDES("rides"),
     SETTINGS("settings"),
+    ASSISTANT("assistant"),
 }
 
 data class Route(val screen: AppScreen, val tripId: Long = 0L)
@@ -80,6 +85,9 @@ data class ConnectionUiState(
     val isBusy: Boolean = false,
     val connected: Boolean = false,
     val hasBlePermission: Boolean = true,
+    val hasLocationPermission: Boolean = false,
+    val hasBackgroundLocationPermission: Boolean = false,
+    val notificationAccess: Boolean = false,
     val protocolConfigured: Boolean = true,
 )
 
@@ -112,29 +120,12 @@ data class MainUiState(
     val unreadMessages: List<RecentMessage> = emptyList(),
     val hasCallLogPermission: Boolean = false,
     val hasReadSmsPermission: Boolean = false,
-    val ride: RideStatsState = RideStatsState(),
-    val obd: ObdState = ObdState(),
-    val crash: CrashState = CrashState(),
-    val settings: AppSettingsState = AppSettingsState(),
     val favorites: FavoritesState = FavoritesState(),
-    val trips: List<TripSummary> = emptyList(),
 )
 
 data class RidesUiState(
-    val trips: List<TripSummary> = emptyList(),
-    val tracks: Map<Long, List<TrackPoint>> = emptyMap(),
-    val filterDays: Int? = null,
-    val totalRides: Int = 0,
-    val totalMiles: Float = 0f,
-    val totalDurationMs: Long = 0L,
-    val avgMpg: Double? = null,
-)
-
-data class TripDetailUiState(
-    val summary: TripSummary? = null,
-    val trip: Trip? = null,
-    val track: List<TrackPoint> = emptyList(),
-    val gpxFile: String? = null,
+    val trips: List<Trip> = emptyList(),
+    val active: ActiveTrip? = null,
 )
 
 data class MusicAppInfo(
@@ -146,37 +137,22 @@ data class SettingsUiState(
     val settings: AppSettingsState = AppSettingsState(),
     val phase: ConnectionPhase = ConnectionPhase.Idle,
     val connected: Boolean = false,
-    val favorites: FavoritesState = FavoritesState(),
-    val pairedDevices: List<ObdDevice> = emptyList(),
     val musicApps: List<MusicAppInfo> = emptyList(),
-    val storageBytes: Long = 0L,
-    val totalTrips: Int = 0,
 )
 
-enum class LogFilter(val label: String) {
-    ALL("All"),
-    BLE("BLE"),
-    OBD("OBD"),
-    NAV("Nav"),
-    CRASH("Crash"),
-    MEDIA("Media"),
-}
-
-data class DebugLogUiState(
-    val entries: List<DebugLogEntry> = emptyList(),
-    val filter: LogFilter = LogFilter.ALL,
-)
+/** Bike Up/Down/Enter/Back events passed to the current screen for in-screen selection. */
+enum class ScreenKeyEvent { UP, DOWN, ENTER, BACK }
 
 /**
- * One ViewModel for the whole app. Each screen gets its own UiState data class
- * exposed as a StateFlow.
+ * One ViewModel for the whole app. It also receives the bike keys through
+ * [BikeKeyHandler] so Up/Down/Enter/Back work on every screen.
  */
-class HnessViewModel(private val app: HnessLinkApp) : ViewModel() {
+class HnessViewModel(private val app: HnessLinkApp) : ViewModel(), BikeKeyHandler {
 
     private val ble = app.bikeBleManager
 
     // ---------------------------------------------------------------------
-    // Navigation stack
+    // Navigation stack and menu selection
     // ---------------------------------------------------------------------
 
     private val _routes = MutableStateFlow(
@@ -191,6 +167,16 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel() {
         .map { it.last() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, _routes.value.last())
 
+    private val _menuSelection = MutableStateFlow(0)
+    val menuSelection: StateFlow<Int> = _menuSelection.asStateFlow()
+
+    private val _screenKeyEvents = MutableSharedFlow<ScreenKeyEvent>(extraBufferCapacity = 8)
+    val screenKeyEvents: SharedFlow<ScreenKeyEvent> = _screenKeyEvents.asSharedFlow()
+
+    private fun emitScreenKey(event: ScreenKeyEvent) {
+        _screenKeyEvents.tryEmit(event)
+    }
+
     fun navigate(route: Route) {
         _routes.update { it + route }
     }
@@ -203,6 +189,19 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel() {
         _routes.value = listOf(route)
     }
 
+    fun selectMenuTile(index: Int) {
+        _menuSelection.value = index.coerceIn(0, MENU_TILES.size - 1)
+    }
+
+    private fun openMenuSelection() {
+        val screen = MENU_TILES.getOrElse(_menuSelection.value) { AppScreen.NAVIGATION }
+        if (screen == AppScreen.ASSISTANT) openGoogleAssistant() else navigate(Route(screen))
+    }
+
+    private fun showScreen(route: Route) {
+        if (_routes.value.last().screen != route.screen) navigate(route)
+    }
+
     // ---------------------------------------------------------------------
     // Screen states
     // ---------------------------------------------------------------------
@@ -213,48 +212,26 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel() {
     private val _main = MutableStateFlow(MainUiState())
     val mainState: StateFlow<MainUiState> = _main.asStateFlow()
 
-    private val _ridesFilter = MutableStateFlow<Int?>(null)
-    val ridesState: StateFlow<RidesUiState> = combine(
-        app.tripStore.state,
-        _ridesFilter,
-        app.rideStats.state,
-    ) { trips, days, rideState ->
-        buildRides(trips, days, rideState.trips.associate { it.id to it.track })
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, RidesUiState())
+    val ridesState: StateFlow<RidesUiState> = app.rideStats.state
+        .map { rideState ->
+            RidesUiState(trips = rideState.trips, active = rideState.active)
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, RidesUiState())
 
-    private val _pairedDevices = MutableStateFlow<List<ObdDevice>>(emptyList())
     private val _musicApps = MutableStateFlow<List<MusicAppInfo>>(emptyList())
-    private val _storageBytes = MutableStateFlow(0L)
 
-    private val settingsBase = combine(
+    val settingsState: StateFlow<SettingsUiState> = combine(
         app.settings.state,
         ble.state,
-        app.favorites.state,
-        app.obdManager.state,
-        app.tripStore.state,
-    ) { settings, bike, favorites, _, trips ->
+        _musicApps,
+    ) { settings, bike, musicApps ->
         SettingsUiState(
             settings = settings,
             phase = bike.phase,
             connected = bike.phase == ConnectionPhase.Connected,
-            favorites = favorites,
-            totalTrips = trips.size,
+            musicApps = musicApps,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, SettingsUiState())
-
-    val settingsState: StateFlow<SettingsUiState> = combine(
-        settingsBase,
-        _pairedDevices,
-        _musicApps,
-        _storageBytes,
-    ) { base, paired, musicApps, storage ->
-        base.copy(pairedDevices = paired, musicApps = musicApps, storageBytes = storage)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, SettingsUiState())
-
-    private val _debugFilter = MutableStateFlow(LogFilter.ALL)
-    val debugState: StateFlow<DebugLogUiState> = combine(ble.state, _debugFilter) { bike, filter ->
-        DebugLogUiState(entries = bike.logs, filter = filter)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, DebugLogUiState())
 
     private val _bossRunning = MutableStateFlow(false)
     val serviceRunning: StateFlow<Boolean> = _bossRunning.asStateFlow()
@@ -262,13 +239,18 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel() {
     private val _callsFlow = MutableStateFlow<List<RecentCall>>(emptyList())
     private val _messagesFlow = MutableStateFlow<List<RecentMessage>>(emptyList())
 
+    private val _mediaVolume = MutableStateFlow(mediaVolume())
+    val mediaVolumeState: StateFlow<Pair<Int, Int>> = _mediaVolume.asStateFlow()
+
     // ---------------------------------------------------------------------
-    // Init: collect service, BLE, media, weather, OBD, assist, settings
+    // Init
     // ---------------------------------------------------------------------
 
     init {
+        app.bikeKeyHandler = this
+
         viewModelScope.launch {
-            BikeConnectionService.running.collect { _bossRunning.value = it }
+            com.hnesslink.ble.BikeConnectionService.running.collect { _bossRunning.value = it }
         }
         viewModelScope.launch {
             ble.state.collect { state -> onBikeState(state) }
@@ -280,20 +262,10 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel() {
             app.weatherService.state.collect { weather -> _main.update { it.copy(weather = weather) } }
         }
         viewModelScope.launch {
-            app.assistant.state.collect { assist -> _main.update { it.copy(assist = assist) } }
-        }
-        viewModelScope.launch {
-            app.rideStats.state.collect { ride -> _main.update { it.copy(ride = ride) } }
-        }
-        viewModelScope.launch {
-            app.obdManager.state.collect { obd -> _main.update { it.copy(obd = obd) } }
-        }
-        viewModelScope.launch {
-            app.crashDetector.state.collect { crash -> _main.update { it.copy(crash = crash) } }
+            app.assistant.state.collect { assist -> onAssistState(assist) }
         }
         viewModelScope.launch {
             app.settings.state.collect { settings ->
-                _main.update { it.copy(settings = settings) }
                 applySettings(settings)
             }
         }
@@ -301,15 +273,12 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel() {
             app.favorites.state.collect { favorites -> _main.update { it.copy(favorites = favorites) } }
         }
         viewModelScope.launch {
-            app.tripStore.state.collect { trips -> _main.update { it.copy(trips = trips) } }
-        }
-        viewModelScope.launch {
             _callsFlow.collect { calls -> _main.update { it.copy(recentCalls = calls) } }
         }
         viewModelScope.launch {
             _messagesFlow.collect { messages -> _main.update { it.copy(unreadMessages = messages) } }
         }
-        // Auto-navigate from connection to the riding dashboard on BLE connect.
+        // Auto-navigate from connection to the riding menu on BLE connect.
         viewModelScope.launch {
             ble.state
                 .map { it.phase == ConnectionPhase.Connected }
@@ -321,9 +290,42 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel() {
                 }
         }
         refreshSystemState()
+        refreshSettingsExtras()
     }
 
-    private fun onBikeState(state: BikeConnectionState) {
+    override fun onCleared() {
+        if (app.bikeKeyHandler === this) app.bikeKeyHandler = null
+        liveMapUsers = 0
+        stopLiveLocationUpdates()
+        super.onCleared()
+    }
+
+    private fun onAssistState(assist: AssistState) {
+        val prev = _main.value.assist
+        _main.update { it.copy(assist = assist) }
+        val call = assist.activeCall
+        if (call != null && prev.activeCall?.key != call.key) {
+            showScreen(Route(AppScreen.CALL))
+        } else if (prev.activeCall != null && call == null &&
+            _routes.value.last().screen == AppScreen.CALL
+        ) {
+            back()
+        }
+        val message = assist.activeMessage
+        if (message != null && prev.activeMessage?.key != message.key) {
+            showScreen(Route(AppScreen.MESSAGE))
+        } else if (prev.activeMessage != null && message == null &&
+            _routes.value.last().screen == AppScreen.MESSAGE
+        ) {
+            back()
+        }
+    }
+
+    private fun onBikeState(state: com.hnesslink.ble.BikeConnectionState) {
+        val oldNav = _main.value.navigationInfo
+        if (oldNav != null && state.navigationInfo == null) {
+            _liveMap.update { it.copy(destination = null) }
+        }
         _main.update {
             it.copy(
                 connected = state.phase == ConnectionPhase.Connected,
@@ -341,12 +343,15 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel() {
             isActive = state.isActive,
             isBusy = state.isBusy,
             connected = state.phase == ConnectionPhase.Connected,
-            hasBlePermission = BlePermissions.hasBle(app),
+            hasBlePermission = com.hnesslink.ble.BlePermissions.hasBle(app),
+            hasLocationPermission = com.hnesslink.ble.BlePermissions.hasLocation(app),
+            hasBackgroundLocationPermission = com.hnesslink.ble.BlePermissions.hasBackgroundLocation(app),
+            notificationAccess = notificationListenerEnabled(),
             protocolConfigured = state.protocolConfigured,
         )
     }
 
-    private fun connectionStatusText(state: BikeConnectionState): String = when (state.phase) {
+    private fun connectionStatusText(state: com.hnesslink.ble.BikeConnectionState): String = when (state.phase) {
         ConnectionPhase.Idle -> app.getString(com.hnesslink.R.string.conn_idle)
         ConnectionPhase.Scanning -> app.getString(com.hnesslink.R.string.conn_searching)
         ConnectionPhase.Connecting -> app.getString(com.hnesslink.R.string.conn_connecting)
@@ -357,14 +362,106 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel() {
     }
 
     private fun applySettings(settings: AppSettingsState) {
-        app.assistant.setSpeechRate(settings.voiceSpeed)
         val preferred = settings.musicAppPackage.ifBlank { null }
         val previous = app.mediaControl.preferredPackage
         app.mediaControl.preferredPackage = preferred
         if (preferred != previous && app.mediaControl.state.value.activePackage != null) {
             app.mediaControl.refresh()
         }
-        app.obdManager.pollIntervalMs = settings.obdPollMs.toLong()
+    }
+
+    // ---------------------------------------------------------------------
+    // Bike keys
+    // ---------------------------------------------------------------------
+
+    override fun wantsImmediateUpDown(): Boolean =
+        _routes.value.last().screen == AppScreen.VOLUME
+
+    override fun onKey(code: Int): Boolean {
+        val screen = _routes.value.last().screen
+        return when (code) {
+            BikeKeyCode.ENTER -> when (screen) {
+                AppScreen.MENU -> {
+                    openMenuSelection()
+                    true
+                }
+
+                AppScreen.NAVIGATION -> {
+                    if (_main.value.navigationInfo != null) {
+                        cancelNavigation()
+                    } else {
+                        emitScreenKey(ScreenKeyEvent.ENTER)
+                    }
+                    true
+                }
+
+                // Music: Enter is play/pause (handled by MediaButtonHandler with media session).
+                AppScreen.MUSIC -> false
+
+                AppScreen.VOLUME -> true
+
+                AppScreen.CONNECTION -> {
+                    if (ble.state.value.isActive) stopSession() else startScan()
+                    true
+                }
+
+                AppScreen.ASSISTANT -> {
+                    openGoogleAssistant()
+                    true
+                }
+
+                else -> {
+                    emitScreenKey(ScreenKeyEvent.ENTER)
+                    true
+                }
+            }
+
+            BikeKeyCode.BACK -> when (screen) {
+                AppScreen.MENU -> true
+
+                AppScreen.CONNECTION -> {
+                    if (_routes.value.size > 1) back()
+                    true
+                }
+
+                AppScreen.ASSISTANT -> {
+                    back()
+                    true
+                }
+
+                else -> {
+                    emitScreenKey(ScreenKeyEvent.BACK)
+                    true
+                }
+            }
+
+            else -> false
+        }
+    }
+
+    override fun onUpDownSingle(code: Int): Boolean {
+        val screen = _routes.value.last().screen
+        val key = if (code == BikeKeyCode.UP) ScreenKeyEvent.UP else ScreenKeyEvent.DOWN
+        return when (screen) {
+            AppScreen.MENU -> {
+                val delta = if (code == BikeKeyCode.UP) -1 else 1
+                val count = MENU_TILES.size
+                _menuSelection.value = ((_menuSelection.value + delta) % count + count) % count
+                true
+            }
+            // Music: Up/Down is previous/next track through the media session.
+            AppScreen.MUSIC -> false
+            AppScreen.CONNECTION, AppScreen.VOLUME, AppScreen.ASSISTANT -> true
+            else -> {
+                emitScreenKey(key)
+                true
+            }
+        }
+    }
+
+    override fun onUpDownImmediate(code: Int): Boolean {
+        adjustMediaVolume(if (code == BikeKeyCode.UP) 1 else -1)
+        return true
     }
 
     // ---------------------------------------------------------------------
@@ -382,13 +479,45 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel() {
         _main.update {
             it.copy(
                 notificationAccess = notificationListenerEnabled(),
-                hasLocation = BlePermissions.hasLocation(app),
+                hasLocation = com.hnesslink.ble.BlePermissions.hasLocation(app),
                 hasCallLogPermission = hasPermission(Manifest.permission.READ_CALL_LOG),
                 hasReadSmsPermission = hasPermission(Manifest.permission.READ_SMS),
             )
         }
-        _connection.update { it.copy(hasBlePermission = BlePermissions.hasBle(app)) }
+        _connection.update {
+            it.copy(
+                hasBlePermission = com.hnesslink.ble.BlePermissions.hasBle(app),
+                hasLocationPermission = com.hnesslink.ble.BlePermissions.hasLocation(app),
+                hasBackgroundLocationPermission = com.hnesslink.ble.BlePermissions.hasBackgroundLocation(app),
+                notificationAccess = notificationListenerEnabled(),
+            )
+        }
         refreshRecent()
+    }
+
+    fun openNotificationAccessSettings() {
+        try {
+            app.startActivity(
+                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        } catch (e: Exception) {
+            Logger.error("Notification access settings could not open: ${e.message}.")
+        }
+    }
+
+    /** Opens this app's system settings, where Android 11+ lets the user allow all-the-time location. */
+    fun openAppSettings() {
+        try {
+            app.startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:${app.packageName}"),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        } catch (e: Exception) {
+            Logger.error("App settings could not open: ${e.message}.")
+        }
     }
 
     fun refreshRecent() {
@@ -473,14 +602,8 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel() {
         ble.stopSession()
     }
 
-    fun resetPairing() {
-        ble.stopSession()
-        app.settings.resetPairing()
-        Logger.info("Pairing reset.")
-    }
-
     // ---------------------------------------------------------------------
-    // Navigation card actions
+    // Navigation actions
     // ---------------------------------------------------------------------
 
     private fun mapPackage(): String? = when (app.settings.state.value.mapApp) {
@@ -519,6 +642,9 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel() {
 
     fun startNavigationTo(name: String, address: String, lat: Double?, lon: Double?) {
         app.favorites.addRecent(RecentDestination(name, address, lat, lon))
+        _liveMap.update {
+            it.copy(destination = if (lat != null && lon != null) lat to lon else null)
+        }
         val label = address.ifBlank { name }
         val encoded = Uri.encode(label)
         val mapApp = app.settings.state.value.mapApp
@@ -530,7 +656,6 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel() {
             else -> Uri.parse("geo:0,0?q=$encoded")
         }
         launchMap(uri, mapPackage())
-        if (lat != null && lon != null) app.refreshDestinationWeather(lat, lon)
     }
 
     fun searchNearby(query: String) {
@@ -540,11 +665,218 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel() {
 
     fun cancelNavigation() {
         ble.clearNavigationInfo()
+        _liveMap.update { it.copy(destination = null) }
         Logger.info("Navigation cancelled from phone.")
     }
 
     // ---------------------------------------------------------------------
-    // Music card actions
+    // Google Assistant
+    // ---------------------------------------------------------------------
+
+    /** Opens Google Assistant with the voice input screen. Falls back to other voice helpers. */
+    fun openGoogleAssistant() {
+        val candidates = listOf(
+            Intent(Intent.ACTION_VOICE_COMMAND),
+            Intent(Intent.ACTION_ASSIST).setPackage("com.google.android.googlequicksearchbox"),
+            Intent(Intent.ACTION_ASSIST),
+            Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+            ),
+        )
+        for (intent in candidates) {
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                app.startActivity(intent)
+                Logger.info("Google Assistant opened via ${intent.action}.")
+                return
+            } catch (_: Exception) {
+                // Try the next intent.
+            }
+        }
+        Logger.error("Google Assistant could not open: no voice app found.")
+    }
+
+    // ---------------------------------------------------------------------
+    // Live map location
+    // ---------------------------------------------------------------------
+
+    private val _liveMap = MutableStateFlow(LiveMapUiState())
+    val liveMapState: StateFlow<LiveMapUiState> = _liveMap.asStateFlow()
+
+    private var liveMapUsers = 0
+    private var liveLocationListening = false
+    private var lastLiveLogAt = 0L
+    private var lastLiveFix: Location? = null
+
+    private val liveLocationListener = object : LocationListener {
+        override fun onLocationChanged(location: Location) {
+            applyLiveLocation(location, initial = false)
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+
+        override fun onProviderEnabled(provider: String) = Unit
+
+        override fun onProviderDisabled(provider: String) = Unit
+    }
+
+    /** Called when a map preview becomes visible. Location runs only while a map is visible. */
+    fun startLiveMap() {
+        liveMapUsers++
+        if (liveMapUsers == 1) startLiveLocationUpdates()
+    }
+
+    fun stopLiveMap() {
+        liveMapUsers = (liveMapUsers - 1).coerceAtLeast(0)
+        if (liveMapUsers == 0) stopLiveLocationUpdates()
+    }
+
+    @Suppress("MissingPermission", "DEPRECATION")
+    private fun startLiveLocationUpdates() {
+        if (!com.hnesslink.ble.BlePermissions.hasLocation(app)) {
+            Logger.info("Live map: location permission is not granted.")
+            _liveMap.update { it.copy(tracking = false) }
+            return
+        }
+        val manager = app.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
+
+        var best: Location? = null
+        for (provider in listOf(
+            LocationManager.GPS_PROVIDER,
+            LocationManager.NETWORK_PROVIDER,
+            LocationManager.PASSIVE_PROVIDER,
+        )) {
+            try {
+                val location = manager.getLastKnownLocation(provider)
+                if (location != null && (best == null || location.time > best.time)) best = location
+            } catch (_: SecurityException) {
+                // Permission was revoked.
+            } catch (_: Exception) {
+                // Provider is missing on this phone.
+            }
+        }
+        if (best != null) applyLiveLocation(best, initial = true)
+
+        var started = false
+        for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
+            try {
+                if (manager.isProviderEnabled(provider)) {
+                    manager.requestLocationUpdates(
+                        provider,
+                        1_000L,
+                        1f,
+                        liveLocationListener,
+                        Looper.getMainLooper(),
+                    )
+                    started = true
+                }
+            } catch (_: SecurityException) {
+                // Permission was revoked.
+            } catch (_: IllegalArgumentException) {
+                // Provider does not exist on this phone.
+            }
+        }
+        liveLocationListening = started
+        _liveMap.update { it.copy(tracking = started) }
+        Logger.info(
+            if (started) "Live map: location updates started." else "Live map: no location provider is enabled.",
+        )
+    }
+
+    private fun stopLiveLocationUpdates() {
+        if (!liveLocationListening) return
+        try {
+            val manager = app.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+            manager?.removeUpdates(liveLocationListener)
+        } catch (_: Exception) {
+            // Updates may already be gone.
+        }
+        liveLocationListening = false
+        _liveMap.update { it.copy(tracking = false) }
+        Logger.info("Live map: location updates stopped.")
+    }
+
+    private fun applyLiveLocation(location: Location, initial: Boolean) {
+        val previous = lastLiveFix
+        val time = location.time.takeIf { it > 0L } ?: System.currentTimeMillis()
+        var distance = 0f
+        var speedMps = if (location.hasSpeed() && location.speed >= 0f) location.speed else 0f
+        var heading = if (location.hasBearing()) location.bearing else _liveMap.value.headingDeg
+        if (previous != null) {
+            val result = FloatArray(1)
+            Location.distanceBetween(
+                previous.latitude,
+                previous.longitude,
+                location.latitude,
+                location.longitude,
+                result,
+            )
+            distance = result[0]
+            val seconds = ((time - previous.time) / 1000.0).coerceAtLeast(0.0)
+            if (!location.hasSpeed() && seconds > 0.0 && distance < 500f) {
+                speedMps = (distance / seconds).toFloat()
+            }
+            if (!location.hasBearing() && distance > 1f) {
+                heading = previous.bearingTo(location)
+            }
+        }
+        val speedKmh = (speedMps * 3.6f).coerceIn(0f, 300f)
+        val accuracy = if (location.hasAccuracy()) location.accuracy else 0f
+        _liveMap.update { state ->
+            val oldTrail = state.trail
+            val last = oldTrail.lastOrNull()
+            val gapReset = previous != null && time - previous.time > 120_000L
+            val newTrail = when {
+                last == null || gapReset -> listOf(location.latitude to location.longitude)
+                else -> {
+                    val result = FloatArray(1)
+                    Location.distanceBetween(
+                        last.first,
+                        last.second,
+                        location.latitude,
+                        location.longitude,
+                        result,
+                    )
+                    if (result[0] >= 2f) {
+                        (oldTrail + (location.latitude to location.longitude)).takeLast(600)
+                    } else {
+                        oldTrail
+                    }
+                }
+            }
+            state.copy(
+                latitude = location.latitude,
+                longitude = location.longitude,
+                speedKmh = speedKmh,
+                headingDeg = heading,
+                accuracyM = accuracy,
+                timeMs = time,
+                trail = newTrail,
+            )
+        }
+        lastLiveFix = location
+        val now = System.currentTimeMillis()
+        if (initial || now - lastLiveLogAt > 3_000L || distance > 15f) {
+            lastLiveLogAt = now
+            Logger.info(
+                String.format(
+                    Locale.US,
+                    "Live map: %.5f, %.5f · %.0f km/h · %.0f° %s · ±%.0f m",
+                    location.latitude,
+                    location.longitude,
+                    speedKmh,
+                    heading,
+                    compassLabel(heading),
+                    accuracy,
+                ),
+            )
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Music actions
     // ---------------------------------------------------------------------
 
     fun togglePlayPause() {
@@ -589,10 +921,6 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel() {
     // ---------------------------------------------------------------------
     // Calls and messages
     // ---------------------------------------------------------------------
-
-    fun speak(text: String) {
-        app.assistant.speak(text)
-    }
 
     fun answerActiveCall() = app.assistant.answerActiveCall()
 
@@ -649,146 +977,106 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel() {
     }
 
     // ---------------------------------------------------------------------
-    // Ride, OBD, Safety
+    // Rides (Trip History)
     // ---------------------------------------------------------------------
-
-    fun endRide() {
-        app.endCurrentRide()
-    }
-
-    fun connectObd(address: String) {
-        app.obdManager.connect(address)
-    }
-
-    fun disconnectObd() {
-        app.obdManager.disconnect()
-    }
-
-    fun scanDtcs() {
-        app.obdManager.scanDtcs()
-    }
-
-    fun clearDtcs() {
-        app.obdManager.clearDtcs()
-    }
-
-    fun setCrashDetection(enabled: Boolean) {
-        app.settings.setCrashDetectionEnabled(enabled)
-        app.crashDetector.refreshSetting()
-    }
-
-    fun setEmergencyContact(number: String) {
-        app.settings.setEmergencyContact(number.trim())
-    }
-
-    fun testSos() {
-        app.crashDetector.testSos()
-    }
-
-    fun cancelCrashCountdown() {
-        app.crashDetector.cancelCountdown()
-    }
-
-    fun markReminderDone(id: String) {
-        app.rideStats.markReminderDone(id)
-    }
-
-    // ---------------------------------------------------------------------
-    // Rides and trips
-    // ---------------------------------------------------------------------
-
-    fun setRidesFilter(days: Int?) {
-        _ridesFilter.value = days
-    }
 
     fun deleteTrip(id: Long) {
         app.deleteTrip(id)
     }
 
-    fun exportTrip(trip: Trip): String? = GpxExporter.export(app, trip)?.location
+    /** Loads one trip track from the local database. Call from a background thread. */
+    fun tripTrack(id: Long): List<TrackPoint> = app.rideStats.trackFor(id)
 
-    fun shareTrip(trip: Trip, title: String) {
-        try {
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_SUBJECT, title)
-                putExtra(Intent.EXTRA_TEXT, GpxExporter.buildGpx(trip))
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    /** Writes one trip as GPX or CSV and opens the Android share sheet. */
+    fun shareTrip(id: Long, format: ExportFormat) {
+        viewModelScope.launch {
+            val trip = app.rideStats.state.value.trips.firstOrNull { it.id == id } ?: return@launch
+            val content = withContext(Dispatchers.IO) {
+                val track = app.rideStats.trackFor(id)
+                when (format) {
+                    ExportFormat.GPX -> TripExporter.buildGpx(trip, track)
+                    ExportFormat.CSV -> TripExporter.buildCsv(trip, track)
+                }
             }
-            app.startActivity(Intent.createChooser(intent, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (e: Exception) {
-            Logger.error("Share failed: ${e.message}.")
+            shareContent(TripExporter.tripFileName(trip, format), content, format, R.string.trip_share_title)
         }
     }
 
-    private fun buildRides(
-        trips: List<TripSummary>,
-        days: Int?,
-        allTracks: Map<Long, List<TrackPoint>>,
-    ): RidesUiState {
-        val cutoff = if (days == null) Long.MIN_VALUE else System.currentTimeMillis() - days * 86_400_000L
-        val filtered = trips.filter { it.startedAt >= cutoff }
-        val totalMeters = filtered.sumOf { it.distanceMeters.toDouble() }.toFloat()
-        val totalMiles = Formatters.metersToMiles(totalMeters)
-        val totalDuration = filtered.sumOf { it.durationMs }
-        val totalGallons = filtered.sumOf { it.fuelUsedLitres.toDouble() } * 0.264172
-        val avgMpg = if (totalGallons > 0.0 && totalMiles > 0f) totalMiles / totalGallons else null
-        return RidesUiState(
-            trips = filtered,
-            tracks = filtered.associate { it.id to (allTracks[it.id] ?: emptyList()) },
-            filterDays = days,
-            totalRides = filtered.size,
-            totalMiles = totalMiles,
-            totalDurationMs = totalDuration,
-            avgMpg = avgMpg,
-        )
+    /** Writes all trips as one GPX or CSV file and opens the Android share sheet. */
+    fun shareAllTrips(format: ExportFormat) {
+        viewModelScope.launch {
+            val trips = app.rideStats.state.value.trips
+            if (trips.isEmpty()) return@launch
+            val content = withContext(Dispatchers.IO) {
+                val tracks = trips.associate { it.id to app.rideStats.trackFor(it.id) }
+                when (format) {
+                    ExportFormat.GPX -> TripExporter.buildAllGpx(trips, tracks)
+                    ExportFormat.CSV -> TripExporter.buildAllCsv(trips, tracks)
+                }
+            }
+            shareContent(TripExporter.allFileName(format), content, format, R.string.trip_share_title)
+        }
+    }
+
+    private suspend fun shareContent(
+        fileName: String,
+        content: String,
+        format: ExportFormat,
+        titleRes: Int,
+    ) {
+        val file = withContext(Dispatchers.IO) {
+            TripExporter.writeExport(app, fileName, content)
+        }
+        val shared = TripExporter.share(app, file, format.mime, app.getString(titleRes))
+        if (!shared) Logger.error("Trip export could not open the share sheet.")
     }
 
     // ---------------------------------------------------------------------
-    // Settings
+    // Settings and apps
     // ---------------------------------------------------------------------
-
-    fun setDebugFilter(filter: LogFilter) {
-        _debugFilter.value = filter
-    }
-
-    fun clearDebugLogs() {
-        ble.clearLogs()
-    }
 
     fun refreshSettingsExtras() {
         viewModelScope.launch {
-            val devices = withContext(Dispatchers.IO) {
-                if (BlePermissions.hasBle(app)) app.obdManager.listPairedDevices() else emptyList()
-            }
             val musicApps = withContext(Dispatchers.IO) { queryMusicApps() }
-            val storage = withContext(Dispatchers.IO) { app.storageUsedBytes() }
-            _pairedDevices.value = devices
             _musicApps.value = musicApps
-            _storageBytes.value = storage
         }
     }
 
     private fun queryMusicApps(): List<MusicAppInfo> {
         val pm = app.packageManager
         val found = LinkedHashMap<String, String>()
+        fun add(pkg: String) {
+            if (pkg.isBlank() || pkg == app.packageName || found.containsKey(pkg)) return
+            val label = try {
+                pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+            } catch (_: Exception) {
+                pkg
+            }
+            found[pkg] = label
+        }
         val intents = listOf(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC),
             Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("file:///"), "audio/*"),
         )
         for (intent in intents) {
             try {
-                pm.queryIntentActivities(intent, 0).forEach { info ->
-                    val pkg = info.activityInfo.packageName
-                    if (pkg != app.packageName) {
-                        found.putIfAbsent(pkg, info.loadLabel(pm).toString())
-                    }
-                }
+                pm.queryIntentActivities(intent, 0).forEach { add(it.activityInfo.packageName) }
             } catch (_: Exception) {
                 // Skip an unavailable query.
             }
         }
-        return found.map { MusicAppInfo(it.value, it.key) }.sortedBy { it.label.lowercase(Locale.US) }
+        // Media apps that expose a MediaBrowserService (Spotify, YouTube Music, etc.).
+        try {
+            pm.queryIntentServices(Intent("android.media.browse.MediaBrowserService"), 0)
+                .forEach { add(it.serviceInfo.packageName) }
+        } catch (_: Exception) {
+            // Skip an unavailable query.
+        }
+        // Also list the app that is playing now and the saved player.
+        app.mediaControl.state.value.activePackage?.let { add(it) }
+        app.settings.state.value.musicAppPackage.takeIf { it.isNotBlank() }?.let { add(it) }
+        return found.map { MusicAppInfo(it.value, it.key) }
+            .sortedBy { it.label.lowercase(Locale.US) }
     }
 
     fun setMapApp(mapApp: MapApp) {
@@ -796,21 +1084,8 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel() {
         ble.clearNavigationInfo()
     }
 
-    fun setVoiceSpeed(speed: Float) = app.settings.setVoiceSpeed(speed)
-    fun setTurnThreshold(meters: Int) = app.settings.setTurnThresholdM(meters)
     fun setMusicAppPackage(pkg: String) = app.settings.setMusicAppPackage(pkg)
-    fun setMuteVolume(muted: Boolean) = app.settings.setMuteVolume(muted)
-    fun setCrashSensitivity(value: com.hnesslink.CrashSensitivity) {
-        app.settings.setCrashSensitivity(value)
-        app.crashDetector.refreshSetting()
-    }
-    fun setObdDeviceAddress(address: String) = app.settings.setObdDeviceAddress(address)
-    fun setObdPollMs(ms: Int) = app.settings.setObdPollMs(ms)
-    fun setObdAutoScan(enabled: Boolean) = app.settings.setObdAutoScan(enabled)
     fun setFontSize(size: FontSizeSetting) = app.settings.setFontSize(size)
-    fun moveCard(id: String, delta: Int) = app.settings.moveCard(id, delta)
-    fun setSpeakMessages(enabled: Boolean) = app.settings.setSpeakMessages(enabled)
-    fun setSpeakCalls(enabled: Boolean) = app.settings.setSpeakCalls(enabled)
 
     fun mediaVolume(): Pair<Int, Int> {
         val manager = app.getSystemService(AudioManager::class.java) ?: return 0 to 0
@@ -818,100 +1093,55 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel() {
             manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
     }
 
-    fun setMediaVolume(level: Int) {
-        val manager = app.getSystemService(AudioManager::class.java) ?: return
-        try {
-            manager.setStreamVolume(AudioManager.STREAM_MUSIC, level, 0)
-        } catch (_: Exception) {
-            // Volume change blocked.
-        }
+    fun refreshMediaVolume() {
+        _mediaVolume.value = mediaVolume()
     }
 
-    fun applyMute(muted: Boolean) {
-        app.settings.setMuteVolume(muted)
+    fun setMediaVolume(level: Int) {
         val manager = app.getSystemService(AudioManager::class.java) ?: return
+        val max = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val target = level.coerceIn(0, max)
         try {
-            manager.adjustStreamVolume(
-                AudioManager.STREAM_MUSIC,
-                if (muted) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE,
-                AudioManager.FLAG_SHOW_UI,
-            )
+            manager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
         } catch (_: Exception) {
             // Volume change blocked.
         }
+        _mediaVolume.value = manager.getStreamVolume(AudioManager.STREAM_MUSIC) to max
+    }
+
+    fun adjustMediaVolume(delta: Int) {
+        val manager = app.getSystemService(AudioManager::class.java) ?: return
+        val max = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val current = manager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val target = (current + delta).coerceIn(0, max)
+        if (target != current) {
+            try {
+                manager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+            } catch (_: Exception) {
+                // Volume change blocked.
+            }
+        }
+        _mediaVolume.value = manager.getStreamVolume(AudioManager.STREAM_MUSIC) to max
     }
 
     fun updatePlaces(places: List<FavoritePlace>) = app.favorites.updatePlaces(places)
     fun updateContacts(contacts: List<FavoriteContact>) = app.favorites.updateContacts(contacts)
-    fun updateQuickReplies(replies: List<String>) = app.favorites.updateQuickReplies(replies)
-
-    fun exportAllTrips() {
-        viewModelScope.launch {
-            val trips = app.tripStore.state.value
-            withContext(Dispatchers.IO) {
-                for (summary in trips) {
-                    val rideTrip = app.rideStats.state.value.trips.firstOrNull { it.id == summary.id }
-                    val track = rideTrip?.track?.takeIf { it.isNotEmpty() }
-                        ?: app.rideStats.trackFor(summary.id)
-                    val trip = Trip(
-                        id = summary.id,
-                        startedAt = summary.startedAt,
-                        endedAt = summary.endedAt,
-                        durationMs = summary.durationMs,
-                        distanceMeters = summary.distanceMeters,
-                        avgSpeedKmh = summary.avgSpeedKmh,
-                        maxSpeedKmh = summary.maxSpeedKmh,
-                        fuelLitres = summary.fuelUsedLitres,
-                        track = track,
-                    )
-                    GpxExporter.export(app, trip)
-                }
-            }
-        }
-    }
-
-    fun clearAllData() {
-        app.clearAllData()
-        refreshSettingsExtras()
-    }
-
-    // ---------------------------------------------------------------------
-    // Crash countdown "SOS Sent" detection is handled in the UI root.
-    // ---------------------------------------------------------------------
-
-    fun crashCountdownActive(): Boolean = app.crashDetector.state.value.phase == CrashPhase.COUNTDOWN
 
     companion object {
+        private val MENU_TILES = listOf(
+            AppScreen.NAVIGATION,
+            AppScreen.CALL,
+            AppScreen.MESSAGE,
+            AppScreen.MUSIC,
+            AppScreen.VOLUME,
+            AppScreen.RIDES,
+            AppScreen.SETTINGS,
+            AppScreen.ASSISTANT,
+        )
+
         fun factory(app: HnessLinkApp): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T = HnessViewModel(app) as T
         }
     }
 }
-
-/** Categorises a debug log line for the filter chips on the debug screen. */
-fun logCategory(entry: DebugLogEntry): LogFilter {
-    val text = entry.label.lowercase(Locale.US)
-    return when {
-        text.contains("obd") || text.contains("dtc") || text.contains("elm327") -> LogFilter.OBD
-        text.contains("navigation") || text.contains("guidance") || text.contains("maps") ||
-            text.contains("organic") || text.contains("turn") || text.contains("route") -> LogFilter.NAV
-        text.contains("crash") || text.contains("sos") || text.contains("countdown") -> LogFilter.CRASH
-        text.contains("media") || text.contains("button") || text.contains("play") ||
-            text.contains("pause") || text.contains("track") || text.contains("volume") -> LogFilter.MEDIA
-        else -> LogFilter.BLE
-    }
-}
-
-/** Reconstructs a Trip from a stored summary and its track. */
-fun TripSummary.toTrip(track: List<TrackPoint>): Trip = Trip(
-    id = id,
-    startedAt = startedAt,
-    endedAt = endedAt,
-    durationMs = durationMs,
-    distanceMeters = distanceMeters,
-    avgSpeedKmh = avgSpeedKmh,
-    maxSpeedKmh = maxSpeedKmh,
-    fuelLitres = fuelUsedLitres,
-    track = track,
-)

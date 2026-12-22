@@ -187,7 +187,7 @@ internal fun buildTripMap(context: Context, trip: Trip): MapView {
     return map
 }
 
-private fun tintMarker(context: Context, color: Int): android.graphics.drawable.Drawable? {
+internal fun tintMarker(context: Context, color: Int): android.graphics.drawable.Drawable? {
     val drawable = ContextCompat.getDrawable(context, org.osmdroid.library.R.drawable.marker_default)
         ?.mutate()
     if (drawable != null) {

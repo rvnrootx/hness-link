@@ -26,8 +26,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,11 +52,17 @@ fun MessageScreen(vm: HnessViewModel) {
     val state by vm.mainState.collectAsStateWithLifecycle()
     val active = state.assist.activeMessage
     var dismissedKeys by remember { mutableStateOf(setOf<Long>()) }
+    var smsSelected by remember { mutableIntStateOf(0) }
     var replyTo by remember { mutableStateOf<String?>(null) }
     var showReplies by remember { mutableStateOf(false) }
+    var replySel by remember { mutableIntStateOf(0) }
 
-    val shownSms = state.unreadMessages.firstOrNull { it.timeMs !in dismissedKeys }
-    val smsMode = active == null && shownSms != null
+    val visibleSms = state.unreadMessages.filter { it.timeMs !in dismissedKeys }
+    val smsMode = active == null && visibleSms.isNotEmpty()
+    val safeSmsIndex = if (visibleSms.isEmpty()) 0 else smsSelected.coerceIn(0, visibleSms.size - 1)
+    val shownSms = visibleSms.getOrNull(safeSmsIndex)
+    val replies = state.favorites.quickReplies.filter { it.isNotBlank() }
+    val safeReplyIndex = if (replies.isEmpty()) 0 else replySel.coerceIn(0, replies.size - 1)
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
@@ -67,6 +75,69 @@ fun MessageScreen(vm: HnessViewModel) {
         ).filter { !vm.hasPermission(it) }
         if (missing.isNotEmpty()) permissionLauncher.launch(missing.toTypedArray())
         vm.refreshRecent()
+    }
+
+    fun openReplyPicker(to: String?) {
+        replyTo = to
+        replySel = 0
+        showReplies = true
+    }
+
+    fun dismissCurrent() {
+        if (active != null) {
+            vm.dismissActiveMessage()
+        } else if (shownSms != null) {
+            dismissedKeys = dismissedKeys + shownSms.timeMs
+            smsSelected = 0
+        }
+    }
+
+    fun sendSelectedReply() {
+        val reply = replies.getOrNull(safeReplyIndex) ?: return
+        vm.sendQuickReply(replyTo.orEmpty(), reply)
+        if (active != null) vm.dismissActiveMessage()
+        shownSms?.let { dismissedKeys = dismissedKeys + it.timeMs }
+        showReplies = false
+    }
+
+    val currentOnKey = rememberUpdatedState<(ScreenKeyEvent) -> Unit> { key ->
+        when {
+            showReplies -> when (key) {
+                ScreenKeyEvent.UP -> if (replies.isNotEmpty()) {
+                    replySel = (safeReplyIndex - 1 + replies.size) % replies.size
+                }
+                ScreenKeyEvent.DOWN -> if (replies.isNotEmpty()) {
+                    replySel = (safeReplyIndex + 1) % replies.size
+                }
+                ScreenKeyEvent.ENTER -> sendSelectedReply()
+                ScreenKeyEvent.BACK -> showReplies = false
+            }
+
+            active != null -> when (key) {
+                ScreenKeyEvent.ENTER -> openReplyPicker(active.sender)
+                ScreenKeyEvent.BACK -> vm.dismissActiveMessage()
+                else -> Unit
+            }
+
+            smsMode -> when (key) {
+                ScreenKeyEvent.UP -> if (visibleSms.size > 1) {
+                    smsSelected = (safeSmsIndex - 1 + visibleSms.size) % visibleSms.size
+                }
+                ScreenKeyEvent.DOWN -> if (visibleSms.size > 1) {
+                    smsSelected = (safeSmsIndex + 1) % visibleSms.size
+                }
+                ScreenKeyEvent.ENTER -> openReplyPicker(shownSms?.address)
+                ScreenKeyEvent.BACK -> {
+                    shownSms?.let { dismissedKeys = dismissedKeys + it.timeMs }
+                    smsSelected = 0
+                }
+            }
+
+            else -> if (key == ScreenKeyEvent.BACK) vm.back()
+        }
+    }
+    LaunchedEffect(Unit) {
+        vm.screenKeyEvents.collect { currentOnKey.value(it) }
     }
 
     Column(
@@ -108,7 +179,8 @@ fun MessageScreen(vm: HnessViewModel) {
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = stringResource(R.string.rs_message_tag),
+                    text = stringResource(R.string.rs_message_tag) +
+                        if (visibleSms.size > 1) "  ${safeSmsIndex + 1}/${visibleSms.size}" else "",
                     fontSize = 21.sp,
                     color = HnessColors.TextSecondary,
                 )
@@ -129,13 +201,7 @@ fun MessageScreen(vm: HnessViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 RsActionTile(
-                    onClick = {
-                        if (active != null) {
-                            vm.dismissActiveMessage()
-                        } else if (shownSms != null) {
-                            dismissedKeys = dismissedKeys + shownSms.timeMs
-                        }
-                    },
+                    onClick = { dismissCurrent() },
                     modifier = Modifier.weight(1f),
                     containerColor = HnessColors.Surface,
                 ) {
@@ -155,10 +221,7 @@ fun MessageScreen(vm: HnessViewModel) {
                     }
                 }
                 RsActionTile(
-                    onClick = {
-                        replyTo = active?.sender ?: shownSms?.address
-                        showReplies = true
-                    },
+                    onClick = { openReplyPicker(active?.sender ?: shownSms?.address) },
                     modifier = Modifier.weight(1f),
                     containerColor = HnessColors.Green,
                 ) {
@@ -220,20 +283,23 @@ fun MessageScreen(vm: HnessViewModel) {
             title = { Text(stringResource(R.string.comm_quick_reply)) },
             text = {
                 Column {
-                    state.favorites.quickReplies.filter { it.isNotBlank() }.forEach { reply ->
+                    replies.forEachIndexed { index, reply ->
                         Text(
                             text = reply,
                             fontSize = 17.sp,
-                            color = HnessColors.TextPrimary,
+                            color = if (index == safeReplyIndex) HnessColors.Mint else HnessColors.TextPrimary,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .background(
+                                    if (index == safeReplyIndex) HnessColors.SurfaceVariant else Color.Transparent,
+                                )
                                 .clickable {
                                     vm.sendQuickReply(replyTo.orEmpty(), reply)
                                     if (active != null) vm.dismissActiveMessage()
                                     shownSms?.let { dismissedKeys = dismissedKeys + it.timeMs }
                                     showReplies = false
                                 }
-                                .padding(vertical = 12.dp),
+                                .padding(horizontal = 8.dp, vertical = 12.dp),
                         )
                     }
                 }

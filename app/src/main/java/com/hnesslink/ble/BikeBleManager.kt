@@ -105,6 +105,8 @@ class BikeBleManager(context: Context) {
     private var nextLogId = 0L
 
     private var dashOnPhoneScreen = false
+    /** True when the bike closed the link while connected, for example on power off. */
+    private var disconnectWasBikeOff = false
     private var navigationSendInProgress = false
     private var navigationSendQueued = false
     private var navigationRequestId = 0
@@ -183,6 +185,7 @@ class BikeBleManager(context: Context) {
         stopScanInternal()
         closeGatt()
         pendingOperation = PendingOperation.NONE
+        disconnectWasBikeOff = false
         clearCharacteristics()
         reconnectAttempts = 0
         scanningForReconnect = false
@@ -224,6 +227,7 @@ class BikeBleManager(context: Context) {
         cancelSetup()
         stopScanInternal()
         pendingOperation = PendingOperation.NONE
+        disconnectWasBikeOff = false
         clearCharacteristics()
         closeGatt()
         reconnectAttempts = 0
@@ -360,11 +364,7 @@ class BikeBleManager(context: Context) {
         val old = _state.value.navigationInfo
         if (info == old) return
         val instructionChanged = info != null && (old == null || old.instruction != info.instruction)
-        val navigationStarted = old == null && info != null && !mapChanged
         _state.update { it.copy(navigationInfo = info) }
-        if (navigationStarted) {
-            HnessLinkApp.from(appContext).onNavigationStarted()
-        }
         when {
             info == null -> {
                 val source = old?.source ?: "Navigation"
@@ -849,6 +849,8 @@ class BikeBleManager(context: Context) {
             }
 
             BluetoothProfile.STATE_DISCONNECTED -> {
+                val wasConnected = _state.value.phase == ConnectionPhase.Connected
+                if (wasConnected) disconnectWasBikeOff = true
                 val reason = if (status == BluetoothGatt.GATT_SUCCESS) {
                     "Bike closed the GATT connection."
                 } else {
@@ -1530,7 +1532,9 @@ class BikeBleManager(context: Context) {
     }
 
     private fun clearCharacteristics() {
-        HnessLinkApp.from(appContext).onBikeDisconnected()
+        val endedOnPowerOff = disconnectWasBikeOff
+        disconnectWasBikeOff = false
+        HnessLinkApp.from(appContext).onBikeDisconnected(endedOnPowerOff)
         MediaButtonHandler.cancelPending()
         mainHandler.removeCallbacks(navigationSendRunnable)
         navigationSendInProgress = false

@@ -61,20 +61,6 @@ class WeatherServiceTest {
     }
 
     @Test
-    fun navStartSpeechIncludesCurrentAndDestination() {
-        val current = Weather(27.4, "Partly cloudy", 2, 11.2, 64)
-        val destination = Weather(22.0, "Rain", 61, 15.0, 80)
-        assertEquals(
-            "Current temperature 27 degrees, partly cloudy. At destination: 22 degrees, rain.",
-            WeatherService.navStartSpeech(current, destination),
-        )
-        assertEquals(
-            "Current temperature 27 degrees, partly cloudy.",
-            WeatherService.navStartSpeech(current, null),
-        )
-    }
-
-    @Test
     fun resultIsCachedForThirtyMinutes() {
         var now = 1_000_000L
         var fetches = 0

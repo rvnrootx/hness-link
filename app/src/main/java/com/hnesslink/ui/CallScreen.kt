@@ -21,9 +21,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -39,6 +44,9 @@ import com.hnesslink.ui.theme.HnessColors
 fun CallScreen(vm: HnessViewModel) {
     val state by vm.mainState.collectAsStateWithLifecycle()
     val call = state.assist.activeCall
+    var selected by remember { mutableIntStateOf(0) }
+    val listScroll = rememberScrollState()
+    val density = LocalDensity.current
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
@@ -52,6 +60,34 @@ fun CallScreen(vm: HnessViewModel) {
         ).filter { !vm.hasPermission(it) }
         if (missing.isNotEmpty()) permissionLauncher.launch(missing.toTypedArray())
         vm.refreshRecent()
+    }
+
+    val items: List<Triple<String, String, String?>> =
+        state.recentCalls.map { Triple(it.name, it.number, Formatters.shortTime(it.timeMs) as String?) } +
+            state.favorites.contacts.map { Triple(it.name, it.phone, null as String?) }
+    val safeSelected = if (items.isEmpty()) 0 else selected.coerceIn(0, items.size - 1)
+
+    val currentOnKey = rememberUpdatedState<(ScreenKeyEvent) -> Unit> { key ->
+        when (key) {
+            ScreenKeyEvent.UP -> if (items.isNotEmpty()) {
+                selected = (safeSelected - 1 + items.size) % items.size
+            }
+            ScreenKeyEvent.DOWN -> if (items.isNotEmpty()) {
+                selected = (safeSelected + 1) % items.size
+            }
+            ScreenKeyEvent.ENTER -> items.getOrNull(safeSelected)?.let { vm.callNumber(it.second) }
+            ScreenKeyEvent.BACK -> vm.back()
+        }
+    }
+    LaunchedEffect(Unit) {
+        vm.screenKeyEvents.collect { currentOnKey.value(it) }
+    }
+    LaunchedEffect(safeSelected) {
+        try {
+            listScroll.animateScrollTo((safeSelected * 84 * density.density).toInt())
+        } catch (_: Exception) {
+            // Ignore scroll errors on a short screen.
+        }
     }
 
     Column(
@@ -74,7 +110,8 @@ fun CallScreen(vm: HnessViewModel) {
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -137,7 +174,7 @@ fun CallScreen(vm: HnessViewModel) {
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(listScroll),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Spacer(Modifier.height(18.dp))
@@ -150,21 +187,23 @@ fun CallScreen(vm: HnessViewModel) {
                         modifier = Modifier.padding(vertical = 24.dp),
                     )
                 }
-                state.recentCalls.forEach { recent ->
+                state.recentCalls.forEachIndexed { index, recent ->
                     RsListTile(
                         title = recent.name,
                         subtitle = recent.number,
                         trailing = Formatters.shortTime(recent.timeMs),
+                        selected = safeSelected == index,
                         onClick = { vm.callNumber(recent.number) },
                     )
                 }
                 if (state.favorites.contacts.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     RsSectionLabel(stringResource(R.string.rs_favorites))
-                    state.favorites.contacts.forEach { contact ->
+                    state.favorites.contacts.forEachIndexed { index, contact ->
                         RsListTile(
                             title = contact.name,
                             subtitle = contact.phone,
+                            selected = safeSelected == state.recentCalls.size + index,
                             onClick = { vm.callNumber(contact.phone) },
                         )
                     }

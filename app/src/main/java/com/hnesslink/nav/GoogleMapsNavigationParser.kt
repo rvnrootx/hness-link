@@ -207,6 +207,7 @@ object GoogleMapsNavigationParser {
             distance = distance,
             eta = eta,
             tripSummary = summary,
+            voiceOnly = !GenericNavigationParser.looksLikeTurn(instruction),
         )
     }
 

@@ -1,5 +1,6 @@
 *.iml
 .gradle/
+.kotlin/
 /local.properties
 /.idea/
 .DS_Store
@@ -10,3 +11,13 @@
 .cxx/
 *.apk
 *.aab
+
+# Signing keys and secrets stay out of git.
+keystore.properties
+*.jks
+*.keystore
+keystore/
+
+# Local tool files.
+.cloud-attachments/
+.freebuff/
