@@ -7,11 +7,28 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hnesslink.ui.HnessLinkRoot
 import com.hnesslink.ui.HnessViewModel
+import com.hnesslink.ui.theme.HnessColors
 import com.hnesslink.ui.theme.HnessLinkTheme
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
 
@@ -26,10 +43,36 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         setContent {
-            val state by viewModel.settingsState.collectAsStateWithLifecycle()
-            HnessLinkTheme(fontSize = state.settings.fontSize) {
-                HnessLinkRoot(viewModel)
+            var showSplash by rememberSaveable { mutableStateOf(true) }
+            LaunchedEffect(Unit) {
+                delay(900)
+                showSplash = false
+            }
+            if (showSplash) {
+                HnessSplash()
+            } else {
+                val state by viewModel.settingsState.collectAsStateWithLifecycle()
+                HnessLinkTheme(fontSize = state.settings.fontSize) {
+                    HnessLinkRoot(viewModel)
+                }
             }
         }
+    }
+}
+
+/** Simple splash: dark charcoal screen with the turn arrow mark. */
+@Composable
+private fun HnessSplash() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(HnessColors.Background),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            painter = painterResource(R.drawable.ic_brand_mark),
+            contentDescription = stringResource(R.string.app_name),
+            modifier = Modifier.size(148.dp),
+        )
     }
 }

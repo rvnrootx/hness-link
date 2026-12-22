@@ -3,7 +3,13 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M36,32h10v16h16v-16h10v44h-10v-18h-16v18h-10z" />
+    <group
+        android:scaleX="1.25"
+        android:scaleY="1.25"
+        android:translateX="22.5"
+        android:translateY="22.5">
+        <path
+            android:fillColor="#2BE08F"
+            android:pathData="M9,43 L9,28 C9,18 15,12 25,12 L31,12 L31,4 L42,17 L31,30 L31,22 L25,22 C21,22 19,24 19,28 L19,43 Z" />
+    </group>
 </vector>

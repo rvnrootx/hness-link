@@ -222,12 +222,13 @@ private fun DialogChoiceRow(
     val shape = RoundedCornerShape(10.dp)
     Text(
         text = label,
-        fontSize = 18.sp,
+        fontSize = 20.sp,
         color = color,
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .then(if (selected) Modifier.border(2.dp, HnessColors.Mint, shape) else Modifier)
+            .background(if (selected) HnessColors.SelectedSurface else Color.Transparent)
+            .selectedBorder(selected, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 12.dp),
     )
@@ -254,7 +255,7 @@ private fun TripList(
             Spacer(Modifier.size(14.dp))
             Text(
                 text = stringResource(R.string.rs_trip_history),
-                fontSize = 28.sp,
+                fontSize = 30.sp,
                 fontWeight = FontWeight.Bold,
                 color = HnessColors.TextPrimary,
             )
@@ -265,7 +266,7 @@ private fun TripList(
                     R.string.trip_recording_stats,
                     String.format(Locale.US, "%.1f", activeKm),
                 ),
-                fontSize = 15.sp,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.Medium,
                 color = HnessColors.Mint,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
@@ -282,14 +283,14 @@ private fun TripList(
             ) {
                 Text(
                     text = stringResource(R.string.rs_no_rides),
-                    fontSize = 24.sp,
+                    fontSize = 26.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = HnessColors.TextPrimary,
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = stringResource(R.string.trip_no_trips_hint),
-                    fontSize = 16.sp,
+                    fontSize = 18.sp,
                     color = HnessColors.TextSecondary,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
@@ -340,22 +341,22 @@ private fun TripRow(trip: Trip, selected: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(HnessColors.Surface)
-            .then(if (selected) Modifier.border(2.dp, HnessColors.Mint, shape) else Modifier)
+            .background(tileColor(selected))
+            .selectedBorder(selected, shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(horizontal = 18.dp, vertical = 16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = Formatters.longDate(trip.startedAt),
-                fontSize = 17.sp,
+                fontSize = 19.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = HnessColors.TextPrimary,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 text = Formatters.shortTime(trip.startedAt),
-                fontSize = 15.sp,
+                fontSize = 17.sp,
                 color = HnessColors.TextSecondary,
             )
         }
@@ -363,7 +364,7 @@ private fun TripRow(trip: Trip, selected: Boolean, onClick: () -> Unit) {
         Text(
             text = "${placeLabel(trip.startPlace, trip.startLat, trip.startLon)} → " +
                 placeLabel(trip.endPlace, trip.endLat, trip.endLon),
-            fontSize = 16.sp,
+            fontSize = 17.sp,
             color = HnessColors.TextSecondary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -377,7 +378,7 @@ private fun TripRow(trip: Trip, selected: Boolean, onClick: () -> Unit) {
                 Formatters.durationHm(trip.durationMs),
                 trip.avgSpeedKmh,
             ),
-            fontSize = 16.sp,
+            fontSize = 18.sp,
             fontWeight = FontWeight.Medium,
             color = HnessColors.TextPrimary,
         )
@@ -385,7 +386,7 @@ private fun TripRow(trip: Trip, selected: Boolean, onClick: () -> Unit) {
             Spacer(Modifier.height(4.dp))
             Text(
                 text = stringResource(R.string.trip_ended_power_off),
-                fontSize = 13.sp,
+                fontSize = 15.sp,
                 color = HnessColors.Yellow,
             )
         }
@@ -419,13 +420,13 @@ private fun TripDetail(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = Formatters.longDate(trip.startedAt),
-                    fontSize = 24.sp,
+                    fontSize = 26.sp,
                     fontWeight = FontWeight.Bold,
                     color = HnessColors.TextPrimary,
                 )
                 Text(
                     text = Formatters.clockTime(trip.startedAt),
-                    fontSize = 15.sp,
+                    fontSize = 17.sp,
                     color = HnessColors.TextSecondary,
                 )
             }
@@ -456,7 +457,7 @@ private fun TripDetail(
                 } else {
                     Text(
                         text = stringResource(R.string.trip_no_map_data),
-                        fontSize = 16.sp,
+                        fontSize = 18.sp,
                         color = HnessColors.TextSecondary,
                         modifier = Modifier.align(Alignment.Center),
                     )
@@ -464,30 +465,38 @@ private fun TripDetail(
             }
             Spacer(Modifier.height(14.dp))
 
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
                     .background(HnessColors.Surface)
-                    .padding(vertical = 16.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                    .padding(horizontal = 12.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                DetailStat(
-                    value = String.format(Locale.US, "%.1f", trip.distanceMeters / 1000f),
-                    label = stringResource(R.string.rs_ride_distance_unit),
-                )
-                DetailStat(
-                    value = Formatters.durationHm(trip.durationMs),
-                    label = stringResource(R.string.rs_ride_time_label),
-                )
-                DetailStat(
-                    value = String.format(Locale.US, "%.0f", trip.avgSpeedKmh),
-                    label = stringResource(R.string.trip_avg),
-                )
-                DetailStat(
-                    value = String.format(Locale.US, "%.0f", trip.maxSpeedKmh),
-                    label = stringResource(R.string.trip_max),
-                )
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    DetailStat(
+                        value = String.format(Locale.US, "%.1f", trip.distanceMeters / 1000f),
+                        label = stringResource(R.string.rs_ride_distance_unit),
+                        modifier = Modifier.weight(1f),
+                    )
+                    DetailStat(
+                        value = Formatters.durationHm(trip.durationMs),
+                        label = stringResource(R.string.rs_ride_time_label),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    DetailStat(
+                        value = String.format(Locale.US, "%.0f", trip.avgSpeedKmh),
+                        label = stringResource(R.string.trip_avg),
+                        modifier = Modifier.weight(1f),
+                    )
+                    DetailStat(
+                        value = String.format(Locale.US, "%.0f", trip.maxSpeedKmh),
+                        label = stringResource(R.string.trip_max),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
             Spacer(Modifier.height(12.dp))
 
@@ -511,7 +520,7 @@ private fun TripDetail(
                     Spacer(Modifier.height(10.dp))
                     Text(
                         text = stringResource(R.string.trip_ended_power_off),
-                        fontSize = 15.sp,
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.Medium,
                         color = HnessColors.Yellow,
                     )
@@ -548,19 +557,27 @@ private fun TripDetail(
 }
 
 @Composable
-private fun DetailStat(value: String, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun DetailStat(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Text(
             text = value,
-            fontSize = 24.sp,
+            fontSize = 28.sp,
             fontWeight = FontWeight.Bold,
             color = HnessColors.TextPrimary,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = label,
-            fontSize = 12.sp,
+            fontSize = 15.sp,
             color = HnessColors.TextSecondary,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -570,13 +587,13 @@ private fun PlaceLine(label: String, value: String) {
     Row(verticalAlignment = Alignment.Top) {
         Text(
             text = label,
-            fontSize = 15.sp,
+            fontSize = 17.sp,
             color = HnessColors.TextSecondary,
             modifier = Modifier.padding(end = 12.dp),
         )
         Text(
             text = value,
-            fontSize = 16.sp,
+            fontSize = 18.sp,
             fontWeight = FontWeight.Medium,
             color = HnessColors.TextPrimary,
             modifier = Modifier.weight(1f),

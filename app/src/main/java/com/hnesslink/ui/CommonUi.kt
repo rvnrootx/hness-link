@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -35,6 +33,14 @@ import androidx.compose.ui.unit.sp
 import com.hnesslink.R
 import com.hnesslink.ui.theme.HnessColors
 
+/** Background colour for a tile or row: lighter green-charcoal when the bike keys select it. */
+fun tileColor(selected: Boolean): Color =
+    if (selected) HnessColors.SelectedSurface else HnessColors.Surface
+
+/** Strong mint outline for the selected tile or row, easy to see from arm's length. */
+fun Modifier.selectedBorder(selected: Boolean, shape: androidx.compose.ui.graphics.Shape): Modifier =
+    if (selected) border(3.dp, HnessColors.Mint, shape) else this
+
 /** Round dark icon button, like the back and menu buttons in RoadSync. */
 @Composable
 fun RsCircleButton(
@@ -42,7 +48,7 @@ fun RsCircleButton(
     contentDescription: String,
     modifier: Modifier = Modifier,
     size: Int = 56,
-    iconSize: Int = 28,
+    iconSize: Int = 30,
     content: @Composable () -> Unit,
 ) {
     Box(
@@ -81,9 +87,7 @@ fun RsNavMenuTile(
             .aspectRatio(1f)
             .clip(shape)
             .background(HnessColors.Surface)
-            .then(
-                if (selected) Modifier.border(2.dp, HnessColors.Mint, shape) else Modifier,
-            ),
+            .selectedBorder(selected, shape),
     ) {
         mapContent()
         // Transparent layer so a tap still opens Navigation while the map is under it.
@@ -111,7 +115,7 @@ fun RsNavMenuTile(
             if (!detail.isNullOrBlank()) {
                 Text(
                     text = detail,
-                    fontSize = 16.sp,
+                    fontSize = 18.sp,
                     color = HnessColors.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -123,12 +127,12 @@ fun RsNavMenuTile(
                     painter = painterResource(iconRes),
                     contentDescription = null,
                     tint = iconTint,
-                    modifier = Modifier.size(34.dp),
+                    modifier = Modifier.size(36.dp),
                 )
                 Spacer(Modifier.width(14.dp))
                 Text(
                     text = label,
-                    fontSize = 28.sp,
+                    fontSize = 30.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = HnessColors.TextPrimary,
                     maxLines = 1,
@@ -148,31 +152,30 @@ fun RsMenuTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    height: Int = 96,
 ) {
     val shape = RoundedCornerShape(16.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(84.dp)
+            .height(height.dp)
             .clip(shape)
-            .background(HnessColors.Surface)
-            .then(
-                if (selected) Modifier.border(2.dp, HnessColors.Mint, shape) else Modifier,
-            )
+            .background(tileColor(selected))
+            .selectedBorder(selected, shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 26.dp),
+            .padding(horizontal = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = null,
             tint = iconTint,
-            modifier = Modifier.size(34.dp),
+            modifier = Modifier.size(36.dp),
         )
-        Spacer(Modifier.width(26.dp))
+        Spacer(Modifier.width(24.dp))
         Text(
             text = label,
-            fontSize = 28.sp,
+            fontSize = 30.sp,
             fontWeight = FontWeight.SemiBold,
             color = HnessColors.TextPrimary,
             maxLines = 1,
@@ -187,27 +190,28 @@ fun RsReturnTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     label: String = stringResource(R.string.rs_return_to_menu),
+    height: Int = 96,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(84.dp)
+            .height(height.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(HnessColors.SurfaceVariant)
             .clickable(onClick = onClick)
-            .padding(horizontal = 26.dp),
+            .padding(horizontal = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_menu_lines),
             contentDescription = null,
             tint = HnessColors.TextPrimary,
-            modifier = Modifier.size(30.dp),
+            modifier = Modifier.size(32.dp),
         )
-        Spacer(Modifier.width(24.dp))
+        Spacer(Modifier.width(22.dp))
         Text(
             text = label,
-            fontSize = 22.sp,
+            fontSize = 24.sp,
             fontWeight = FontWeight.SemiBold,
             color = HnessColors.TextPrimary,
             maxLines = 1,
@@ -222,11 +226,12 @@ fun RsActionTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     containerColor: Color = HnessColors.SurfaceVariant,
+    height: Int = 108,
     content: @Composable () -> Unit,
 ) {
     Box(
         modifier = modifier
-            .height(104.dp)
+            .height(height.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(containerColor)
             .clickable(onClick = onClick),
@@ -261,7 +266,7 @@ fun RsAvatar(name: String, modifier: Modifier = Modifier, size: Int = 150) {
 fun RsSectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
-        fontSize = 16.sp,
+        fontSize = 18.sp,
         fontWeight = FontWeight.Medium,
         color = HnessColors.TextSecondary,
         modifier = modifier,
@@ -283,18 +288,16 @@ fun RsListTile(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(HnessColors.Surface)
-            .then(
-                if (selected) Modifier.border(2.dp, HnessColors.Mint, shape) else Modifier,
-            )
+            .background(tileColor(selected))
+            .selectedBorder(selected, shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 22.dp, vertical = 16.dp),
+            .padding(horizontal = 22.dp, vertical = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                fontSize = 20.sp,
+                fontSize = 22.sp,
                 fontWeight = FontWeight.Medium,
                 color = HnessColors.TextPrimary,
                 maxLines = 1,
@@ -303,7 +306,7 @@ fun RsListTile(
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
-                    fontSize = 15.sp,
+                    fontSize = 17.sp,
                     color = HnessColors.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -314,7 +317,7 @@ fun RsListTile(
             Spacer(Modifier.width(12.dp))
             Text(
                 text = trailing,
-                fontSize = 15.sp,
+                fontSize = 17.sp,
                 color = HnessColors.TextSecondary,
                 textAlign = TextAlign.End,
                 maxLines = 2,
@@ -336,7 +339,7 @@ fun RsBackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
             painter = painterResource(R.drawable.ic_back),
             contentDescription = null,
             tint = HnessColors.TextPrimary,
-            modifier = Modifier.size(28.dp),
+            modifier = Modifier.size(30.dp),
         )
     }
 }

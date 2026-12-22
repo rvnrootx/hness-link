@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -66,6 +67,7 @@ fun DriveNavScreen(vm: HnessViewModel) {
     )
     val nearbyLabels = nearby.map { stringResource(it) }
     val places = state.favorites.places
+    val compact = LocalConfiguration.current.screenHeightDp < 480
 
     // Items inside Navigation: favorite places, Search destination, Assistant, nearby chips.
     val total = places.size + 2 + nearbyLabels.size
@@ -100,7 +102,7 @@ fun DriveNavScreen(vm: HnessViewModel) {
     }
     LaunchedEffect(safeSelected) {
         try {
-            scrollState.animateScrollTo((safeSelected * 86 * density.density).toInt())
+            scrollState.animateScrollTo((safeSelected * 108 * density.density).toInt())
         } catch (_: Exception) {
             // Ignore scroll errors on a short screen.
         }
@@ -116,7 +118,7 @@ fun DriveNavScreen(vm: HnessViewModel) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 12.dp),
+                .padding(top = if (compact) 4.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RsBackButton(onClick = vm::back)
@@ -125,8 +127,8 @@ fun DriveNavScreen(vm: HnessViewModel) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 12.dp)
-                .height(200.dp)
+                .padding(top = if (compact) 6.dp else 12.dp)
+                .height((if (compact) 116 else 200).dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(HnessColors.Surface),
         ) {
@@ -139,7 +141,7 @@ fun DriveNavScreen(vm: HnessViewModel) {
                         live.speedKmh,
                         compassLabel(live.headingDeg),
                     ),
-                    fontSize = 16.sp,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White,
                     modifier = Modifier
@@ -152,7 +154,7 @@ fun DriveNavScreen(vm: HnessViewModel) {
             } else if (!live.tracking) {
                 Text(
                     text = stringResource(R.string.nav_waiting_gps),
-                    fontSize = 16.sp,
+                    fontSize = 18.sp,
                     color = HnessColors.TextSecondary,
                     modifier = Modifier
                         .align(Alignment.Center)
@@ -162,7 +164,7 @@ fun DriveNavScreen(vm: HnessViewModel) {
                 )
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
 
         Column(
             modifier = Modifier
@@ -176,12 +178,12 @@ fun DriveNavScreen(vm: HnessViewModel) {
                     painter = painterResource(turnIcon(info.instruction)),
                     contentDescription = null,
                     tint = HnessColors.TextPrimary,
-                    modifier = Modifier.size(110.dp),
+                    modifier = Modifier.size((if (compact) 72 else 110).dp),
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
                 Text(
                     text = info.instruction,
-                    fontSize = 28.sp,
+                    fontSize = if (compact) 26.sp else 32.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = HnessColors.TextPrimary,
                     textAlign = TextAlign.Center,
@@ -189,7 +191,7 @@ fun DriveNavScreen(vm: HnessViewModel) {
                 if (info.distance.isNotBlank()) {
                     Text(
                         text = info.distance,
-                        fontSize = 23.sp,
+                        fontSize = if (compact) 22.sp else 28.sp,
                         color = HnessColors.TextSecondary,
                         textAlign = TextAlign.Center,
                     )
@@ -198,7 +200,7 @@ fun DriveNavScreen(vm: HnessViewModel) {
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = stringResource(R.string.nav_eta, info.eta),
-                        fontSize = 18.sp,
+                        fontSize = 20.sp,
                         color = HnessColors.TextSecondary,
                     )
                 }
@@ -208,12 +210,12 @@ fun DriveNavScreen(vm: HnessViewModel) {
                     painter = painterResource(R.drawable.ic_nav_arrow),
                     contentDescription = null,
                     tint = HnessColors.Mint,
-                    modifier = Modifier.size(84.dp),
+                    modifier = Modifier.size((if (compact) 56 else 84).dp),
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(if (compact) 4.dp else 10.dp))
                 Text(
                     text = stringResource(if (info?.voiceOnly == true) R.string.nav_voice_only else R.string.rs_no_navigation),
-                    fontSize = 26.sp,
+                    fontSize = if (compact) 22.sp else 28.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = HnessColors.TextPrimary,
                     textAlign = TextAlign.Center,
@@ -221,13 +223,13 @@ fun DriveNavScreen(vm: HnessViewModel) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = stringResource(R.string.rs_choose_destination),
-                    fontSize = 18.sp,
+                    fontSize = 20.sp,
                     color = HnessColors.TextSecondary,
                     textAlign = TextAlign.Center,
                 )
             }
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(if (compact) 10.dp else 20.dp))
             if (info == null) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -270,16 +272,14 @@ fun DriveNavScreen(vm: HnessViewModel) {
                         Box(
                             modifier = Modifier
                                 .clip(shape)
-                                .background(HnessColors.Surface)
-                                .then(
-                                    if (isSelected) Modifier.border(2.dp, HnessColors.Mint, shape) else Modifier,
-                                )
+                                .background(tileColor(isSelected))
+                                .selectedBorder(isSelected, shape)
                                 .clickable { vm.searchNearby(label) }
-                                .padding(horizontal = 22.dp, vertical = 14.dp),
+                                .padding(horizontal = 22.dp, vertical = 16.dp),
                         ) {
                             Text(
                                 text = label,
-                                fontSize = 18.sp,
+                                fontSize = 20.sp,
                                 color = HnessColors.TextPrimary,
                             )
                         }
@@ -302,7 +302,7 @@ fun DriveNavScreen(vm: HnessViewModel) {
                         Spacer(Modifier.size(12.dp))
                         Text(
                             text = stringResource(R.string.nav_cancel),
-                            fontSize = 22.sp,
+                            fontSize = 24.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White,
                         )
@@ -311,8 +311,8 @@ fun DriveNavScreen(vm: HnessViewModel) {
             }
         }
 
-        Spacer(Modifier.height(12.dp))
-        RsReturnTile(onClick = vm::back)
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
+        RsReturnTile(onClick = vm::back, height = if (compact) 76 else 96)
+        Spacer(Modifier.height(if (compact) 8.dp else 20.dp))
     }
 }

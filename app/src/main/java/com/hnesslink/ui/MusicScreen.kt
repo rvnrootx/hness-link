@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +63,7 @@ fun MusicScreen(vm: HnessViewModel) {
         else -> stringResource(R.string.settings_music_auto)
     }
     var showPicker by remember { mutableStateOf(false) }
+    val compact = LocalConfiguration.current.screenHeightDp < 480
 
     LaunchedEffect(Unit) {
         vm.refreshSettingsExtras()
@@ -92,13 +94,13 @@ fun MusicScreen(vm: HnessViewModel) {
             ) {
                 Text(
                     text = stringResource(R.string.rs_active_player_label, selectedLabel),
-                    fontSize = 15.sp,
+                    fontSize = 17.sp,
                     color = HnessColors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.width(6.dp))
-                Text(text = "▾", fontSize = 15.sp, color = HnessColors.Mint)
+                Text(text = "▾", fontSize = 17.sp, color = HnessColors.Mint)
             }
         }
 
@@ -112,7 +114,7 @@ fun MusicScreen(vm: HnessViewModel) {
         ) {
             Box(
                 modifier = Modifier
-                    .size(220.dp)
+                    .size((if (compact) 88 else 220).dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(HnessColors.Surface),
                 contentAlignment = Alignment.Center,
@@ -121,13 +123,13 @@ fun MusicScreen(vm: HnessViewModel) {
                     painter = painterResource(R.drawable.ic_music_note),
                     contentDescription = null,
                     tint = HnessColors.Orange,
-                    modifier = Modifier.size(92.dp),
+                    modifier = Modifier.size((if (compact) 46 else 92).dp),
                 )
             }
-            Spacer(Modifier.height(26.dp))
+            Spacer(Modifier.height(if (compact) 4.dp else 26.dp))
             Text(
                 text = music.title ?: stringResource(R.string.music_no_music),
-                fontSize = 28.sp,
+                fontSize = if (compact) 22.sp else 30.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = HnessColors.TextPrimary,
                 textAlign = TextAlign.Center,
@@ -137,7 +139,7 @@ fun MusicScreen(vm: HnessViewModel) {
             Spacer(Modifier.height(6.dp))
             Text(
                 text = music.artist ?: stringResource(R.string.rs_music_hint),
-                fontSize = 21.sp,
+                fontSize = if (compact) 16.sp else 22.sp,
                 color = HnessColors.TextSecondary,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
@@ -145,8 +147,8 @@ fun MusicScreen(vm: HnessViewModel) {
             )
         }
 
-        RsReturnTile(onClick = vm::back)
-        Spacer(Modifier.height(12.dp))
+        RsReturnTile(onClick = vm::back, height = if (compact) 76 else 96)
+        Spacer(Modifier.height(if (compact) 8.dp else 12.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -155,6 +157,7 @@ fun MusicScreen(vm: HnessViewModel) {
                 onClick = vm::togglePlayPause,
                 modifier = Modifier.weight(1f),
                 containerColor = HnessColors.Orange,
+                height = if (compact) 80 else 108,
             ) {
                 if (music.playing) {
                     Icon(
@@ -176,6 +179,7 @@ fun MusicScreen(vm: HnessViewModel) {
                 onClick = vm::nextTrack,
                 modifier = Modifier.weight(1f),
                 containerColor = HnessColors.Orange,
+                height = if (compact) 80 else 108,
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_next),
@@ -185,7 +189,7 @@ fun MusicScreen(vm: HnessViewModel) {
                 )
             }
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(if (compact) 8.dp else 20.dp))
     }
 
     if (showPicker) {
@@ -222,7 +226,7 @@ fun MusicScreen(vm: HnessViewModel) {
                     if (apps.isEmpty()) {
                         Text(
                             text = stringResource(R.string.rs_no_music_apps),
-                            fontSize = 14.sp,
+                            fontSize = 16.sp,
                             color = HnessColors.TextSecondary,
                             modifier = Modifier.padding(vertical = 8.dp),
                         )
@@ -249,7 +253,7 @@ private fun MusicAppRow(label: String, selected: Boolean, onClick: () -> Unit) {
     ) {
         Text(
             text = label,
-            fontSize = 17.sp,
+            fontSize = 19.sp,
             color = if (selected) HnessColors.Mint else HnessColors.TextPrimary,
             modifier = Modifier.weight(1f),
         )

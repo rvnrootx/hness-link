@@ -146,7 +146,7 @@ fun SettingsScreen(vm: HnessViewModel) {
     }
     LaunchedEffect(selectedRow) {
         try {
-            scrollState.animateScrollTo((selectedRow * 86 * density.density).toInt())
+            scrollState.animateScrollTo((selectedRow * 108 * density.density).toInt())
         } catch (_: Exception) {
             // Ignore scroll errors on a short screen.
         }
@@ -169,7 +169,7 @@ fun SettingsScreen(vm: HnessViewModel) {
             Spacer(Modifier.padding(start = 14.dp))
             Text(
                 text = stringResource(R.string.rs_settings),
-                fontSize = 28.sp,
+                fontSize = 30.sp,
                 fontWeight = FontWeight.Bold,
                 color = HnessColors.TextPrimary,
             )
@@ -225,7 +225,7 @@ fun SettingsScreen(vm: HnessViewModel) {
 
         Spacer(Modifier.height(12.dp))
         RsReturnTile(onClick = vm::back)
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(16.dp))
     }
 
     when (dialog) {
@@ -269,19 +269,19 @@ fun SettingsScreen(vm: HnessViewModel) {
                 Column {
                     Text(
                         text = stringResource(R.string.app_name),
-                        fontSize = 20.sp,
+                        fontSize = 22.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = stringResource(R.string.about_version),
-                        fontSize = 16.sp,
+                        fontSize = 17.sp,
                         color = HnessColors.TextSecondary,
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = stringResource(R.string.app_subtitle),
-                        fontSize = 14.sp,
+                        fontSize = 16.sp,
                         color = HnessColors.TextSecondary,
                     )
                 }
@@ -326,7 +326,7 @@ private fun ChoiceDialog(
                     ) {
                         Text(
                             text = label,
-                            fontSize = 17.sp,
+                            fontSize = 19.sp,
                             color = when {
                                 selectedIndex == index -> HnessColors.Mint
                                 selected -> HnessColors.Mint
@@ -335,7 +335,7 @@ private fun ChoiceDialog(
                             modifier = Modifier.weight(1f),
                         )
                         if (selected) {
-                            Text(text = "✓", fontSize = 18.sp, color = HnessColors.Mint)
+                            Text(text = "✓", fontSize = 20.sp, color = HnessColors.Mint)
                         }
                     }
                 }

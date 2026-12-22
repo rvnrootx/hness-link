@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -47,6 +48,7 @@ fun CallScreen(vm: HnessViewModel) {
     var selected by remember { mutableIntStateOf(0) }
     val listScroll = rememberScrollState()
     val density = LocalDensity.current
+    val compact = LocalConfiguration.current.screenHeightDp < 480
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
@@ -84,7 +86,7 @@ fun CallScreen(vm: HnessViewModel) {
     }
     LaunchedEffect(safeSelected) {
         try {
-            listScroll.animateScrollTo((safeSelected * 84 * density.density).toInt())
+            listScroll.animateScrollTo((safeSelected * 104 * density.density).toInt())
         } catch (_: Exception) {
             // Ignore scroll errors on a short screen.
         }
@@ -119,7 +121,7 @@ fun CallScreen(vm: HnessViewModel) {
                 Spacer(Modifier.height(26.dp))
                 Text(
                     text = call.caller,
-                    fontSize = 28.sp,
+                    fontSize = 30.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = HnessColors.TextPrimary,
                     textAlign = TextAlign.Center,
@@ -127,7 +129,7 @@ fun CallScreen(vm: HnessViewModel) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = stringResource(R.string.rs_incoming_call),
-                    fontSize = 21.sp,
+                    fontSize = 22.sp,
                     color = HnessColors.TextSecondary,
                 )
             }
@@ -139,6 +141,7 @@ fun CallScreen(vm: HnessViewModel) {
                     onClick = vm::declineActiveCall,
                     modifier = Modifier.weight(1f),
                     containerColor = HnessColors.Red,
+                    height = if (compact) 80 else 108,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
@@ -153,21 +156,23 @@ fun CallScreen(vm: HnessViewModel) {
                     onClick = vm::answerActiveCall,
                     modifier = Modifier.weight(1f),
                     containerColor = HnessColors.Green,
+                    height = if (compact) 80 else 108,
                 ) {
                     Text(
                         text = stringResource(R.string.rs_answer),
-                        fontSize = 22.sp,
+                        fontSize = 24.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White,
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
             RsReturnTile(
                 onClick = {
                     vm.declineActiveCall()
                     vm.back()
                 },
+                height = if (compact) 76 else 96,
             )
         } else {
             Column(
@@ -182,7 +187,7 @@ fun CallScreen(vm: HnessViewModel) {
                 if (state.recentCalls.isEmpty()) {
                     Text(
                         text = stringResource(R.string.comm_no_calls),
-                        fontSize = 20.sp,
+                        fontSize = 22.sp,
                         color = HnessColors.TextSecondary,
                         modifier = Modifier.padding(vertical = 24.dp),
                     )
@@ -209,8 +214,8 @@ fun CallScreen(vm: HnessViewModel) {
                     }
                 }
             }
-            RsReturnTile(onClick = vm::back)
+            RsReturnTile(onClick = vm::back, height = if (compact) 76 else 96)
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(if (compact) 8.dp else 20.dp))
     }
 }

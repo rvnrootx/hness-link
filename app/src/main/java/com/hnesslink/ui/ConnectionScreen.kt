@@ -119,16 +119,16 @@ fun ConnectionScreen(vm: HnessViewModel) {
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_honda_h),
+                    painter = painterResource(R.drawable.ic_brand_mark),
                     contentDescription = stringResource(R.string.conn_title),
-                    tint = HnessColors.TextPrimary,
+                    tint = HnessColors.Mint,
                     modifier = Modifier.size(64.dp),
                 )
             }
             Spacer(Modifier.height(18.dp))
             Text(
                 text = stringResource(R.string.conn_title),
-                fontSize = 32.sp,
+                fontSize = 34.sp,
                 fontWeight = FontWeight.Bold,
                 color = HnessColors.TextPrimary,
             )
@@ -143,7 +143,7 @@ fun ConnectionScreen(vm: HnessViewModel) {
             }
             Text(
                 text = statusText,
-                fontSize = 18.sp,
+                fontSize = 20.sp,
                 color = HnessColors.TextSecondary,
                 textAlign = TextAlign.Center,
             )
@@ -151,7 +151,7 @@ fun ConnectionScreen(vm: HnessViewModel) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(76.dp)
+                    .height(84.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(
                         if (state.isActive) HnessColors.SurfaceVariant else HnessColors.Mint,
@@ -163,7 +163,7 @@ fun ConnectionScreen(vm: HnessViewModel) {
             ) {
                 Text(
                     text = stringResource(if (state.isActive) R.string.conn_stop else R.string.conn_scan),
-                    fontSize = 24.sp,
+                    fontSize = 26.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (state.isActive) HnessColors.TextPrimary else Color(0xFF04140C),
                 )
@@ -238,14 +238,14 @@ private fun PermissionRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                fontSize = 18.sp,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Medium,
                 color = HnessColors.TextPrimary,
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
-                    fontSize = 13.sp,
+                    fontSize = 15.sp,
                     color = HnessColors.TextSecondary,
                 )
             }
@@ -253,14 +253,14 @@ private fun PermissionRow(
         if (granted) {
             Text(
                 text = stringResource(R.string.perm_granted),
-                fontSize = 14.sp,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
                 color = HnessColors.Mint,
             )
         } else {
             Text(
                 text = stringResource(R.string.perm_grant),
-                fontSize = 15.sp,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = HnessColors.Mint,
                 modifier = Modifier

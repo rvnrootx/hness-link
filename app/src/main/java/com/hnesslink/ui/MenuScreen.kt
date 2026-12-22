@@ -130,7 +130,7 @@ fun MenuScreen(vm: HnessViewModel) {
                 Spacer(Modifier.width(12.dp))
                 Text(
                     text = weatherText,
-                    fontSize = 16.sp,
+                    fontSize = 18.sp,
                     color = HnessColors.TextPrimary,
                     maxLines = 1,
                 )
@@ -155,7 +155,7 @@ fun MenuScreen(vm: HnessViewModel) {
                     text = stringResource(
                         if (state.connected) R.string.rs_bike_connected else R.string.rs_bike_disconnected,
                     ),
-                    fontSize = 13.sp,
+                    fontSize = 15.sp,
                     color = HnessColors.TextSecondary,
                 )
             }

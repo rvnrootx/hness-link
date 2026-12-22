@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +57,7 @@ fun MessageScreen(vm: HnessViewModel) {
     var replyTo by remember { mutableStateOf<String?>(null) }
     var showReplies by remember { mutableStateOf(false) }
     var replySel by remember { mutableIntStateOf(0) }
+    val compact = LocalConfiguration.current.screenHeightDp < 480
 
     val visibleSms = state.unreadMessages.filter { it.timeMs !in dismissedKeys }
     val smsMode = active == null && visibleSms.isNotEmpty()
@@ -171,7 +173,7 @@ fun MessageScreen(vm: HnessViewModel) {
                 Spacer(Modifier.height(24.dp))
                 Text(
                     text = sender.ifBlank { stringResource(R.string.comm_unknown) },
-                    fontSize = 28.sp,
+                    fontSize = 30.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = HnessColors.TextPrimary,
                     textAlign = TextAlign.Center,
@@ -181,13 +183,13 @@ fun MessageScreen(vm: HnessViewModel) {
                 Text(
                     text = stringResource(R.string.rs_message_tag) +
                         if (visibleSms.size > 1) "  ${safeSmsIndex + 1}/${visibleSms.size}" else "",
-                    fontSize = 21.sp,
+                    fontSize = 22.sp,
                     color = HnessColors.TextSecondary,
                 )
                 Spacer(Modifier.height(18.dp))
                 Text(
                     text = body,
-                    fontSize = 20.sp,
+                    fontSize = 22.sp,
                     color = HnessColors.TextPrimary,
                     textAlign = TextAlign.Center,
                     maxLines = 6,
@@ -204,6 +206,7 @@ fun MessageScreen(vm: HnessViewModel) {
                     onClick = { dismissCurrent() },
                     modifier = Modifier.weight(1f),
                     containerColor = HnessColors.Surface,
+                    height = if (compact) 80 else 108,
                 ) {
                     Box(
                         modifier = Modifier
@@ -224,6 +227,7 @@ fun MessageScreen(vm: HnessViewModel) {
                     onClick = { openReplyPicker(active?.sender ?: shownSms?.address) },
                     modifier = Modifier.weight(1f),
                     containerColor = HnessColors.Green,
+                    height = if (compact) 80 else 108,
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_reply),
@@ -233,12 +237,13 @@ fun MessageScreen(vm: HnessViewModel) {
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
             RsReturnTile(
                 onClick = {
                     if (active != null) vm.dismissActiveMessage()
                     vm.back()
                 },
+                height = if (compact) 76 else 96,
             )
         } else {
             Column(
@@ -266,15 +271,15 @@ fun MessageScreen(vm: HnessViewModel) {
                 Spacer(Modifier.height(24.dp))
                 Text(
                     text = stringResource(R.string.comm_no_messages),
-                    fontSize = 26.sp,
+                    fontSize = 28.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = HnessColors.TextPrimary,
                     textAlign = TextAlign.Center,
                 )
             }
-            RsReturnTile(onClick = vm::back)
+            RsReturnTile(onClick = vm::back, height = if (compact) 76 else 96)
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(if (compact) 8.dp else 20.dp))
     }
 
     if (showReplies) {
@@ -286,7 +291,7 @@ fun MessageScreen(vm: HnessViewModel) {
                     replies.forEachIndexed { index, reply ->
                         Text(
                             text = reply,
-                            fontSize = 17.sp,
+                            fontSize = 19.sp,
                             color = if (index == safeReplyIndex) HnessColors.Mint else HnessColors.TextPrimary,
                             modifier = Modifier
                                 .fillMaxWidth()

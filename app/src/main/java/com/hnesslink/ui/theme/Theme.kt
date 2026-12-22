@@ -4,14 +4,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
 import com.hnesslink.FontSizeSetting
 
-/** RoadSync-style dark palette: charcoal background, dark tiles, mint accent. */
+/** RoadSync-style dark palette: charcoal background, dark tiles, bright text, mint accent. */
 object HnessColors {
     val Red = Color(0xFFE8483F)
     val RedDark = Color(0xFF9E000C)
@@ -19,8 +22,9 @@ object HnessColors {
     val BackgroundDeep = Color(0xFF181918)
     val Surface = Color(0xFF2C2D2C)
     val SurfaceVariant = Color(0xFF3A3B3A)
-    val TextPrimary = Color(0xFFF2F2F2)
-    val TextSecondary = Color(0xFFB0B0B0)
+    val SelectedSurface = Color(0xFF355246)
+    val TextPrimary = Color(0xFFFFFFFF)
+    val TextSecondary = Color(0xFFD4D8D6)
     val Mint = Color(0xFF2BE08F)
     val Connected = Mint
     val Disconnected = Color(0xFFE8483F)
@@ -51,52 +55,64 @@ private val RoadSyncColors = darkColorScheme(
     onSurface = HnessColors.TextPrimary,
     surfaceVariant = HnessColors.SurfaceVariant,
     onSurfaceVariant = HnessColors.TextSecondary,
-    outline = Color(0xFF555655),
-    outlineVariant = Color(0xFF3A3B3A),
+    outline = Color(0xFF6A6C6A),
+    outlineVariant = Color(0xFF444544),
     error = HnessColors.Red,
     onError = Color.White,
     errorContainer = Color(0xFF5C1414),
     onErrorContainer = Color(0xFFFFDAD6),
     surfaceContainer = HnessColors.Surface,
     surfaceContainerHigh = HnessColors.SurfaceVariant,
-    surfaceContainerHighest = Color(0xFF444544),
+    surfaceContainerHighest = Color(0xFF4A4C4A),
 )
 
-private fun typography(scale: Float): Typography {
-    fun style(size: Int, weight: FontWeight = FontWeight.Normal, lineHeight: Int = size + 5) = TextStyle(
+private fun typography(): Typography {
+    fun style(size: Int, weight: FontWeight = FontWeight.Normal, lineHeight: Int = size + 6) = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontSize = (size * scale).sp,
-        lineHeight = (lineHeight * scale).sp,
+        fontSize = size.sp,
+        lineHeight = lineHeight.sp,
         fontWeight = weight,
         letterSpacing = 0.sp,
     )
     return Typography(
-        displayLarge = style(48, FontWeight.Bold, 54),
-        displayMedium = style(40, FontWeight.Bold, 46),
-        displaySmall = style(34, FontWeight.Bold, 40),
-        headlineLarge = style(30, FontWeight.Bold, 36),
-        headlineMedium = style(26, FontWeight.Bold, 32),
-        headlineSmall = style(22, FontWeight.SemiBold, 28),
-        titleLarge = style(20, FontWeight.SemiBold, 26),
-        titleMedium = style(17, FontWeight.SemiBold, 23),
-        titleSmall = style(15, FontWeight.SemiBold, 20),
-        bodyLarge = style(16, FontWeight.Normal, 22),
-        bodyMedium = style(14, FontWeight.Normal, 20),
-        bodySmall = style(12, FontWeight.Normal, 17),
-        labelLarge = style(15, FontWeight.SemiBold, 20),
-        labelMedium = style(12, FontWeight.Medium, 16),
-        labelSmall = style(11, FontWeight.Medium, 15),
+        displayLarge = style(52, FontWeight.Bold, 58),
+        displayMedium = style(44, FontWeight.Bold, 50),
+        displaySmall = style(36, FontWeight.Bold, 42),
+        headlineLarge = style(32, FontWeight.Bold, 38),
+        headlineMedium = style(28, FontWeight.Bold, 34),
+        headlineSmall = style(24, FontWeight.SemiBold, 30),
+        titleLarge = style(22, FontWeight.SemiBold, 28),
+        titleMedium = style(19, FontWeight.SemiBold, 25),
+        titleSmall = style(17, FontWeight.SemiBold, 22),
+        bodyLarge = style(18, FontWeight.Normal, 24),
+        bodyMedium = style(16, FontWeight.Normal, 22),
+        bodySmall = style(14, FontWeight.Normal, 19),
+        labelLarge = style(16, FontWeight.SemiBold, 21),
+        labelMedium = style(14, FontWeight.Medium, 18),
+        labelSmall = style(12, FontWeight.Medium, 16),
     )
 }
 
+/**
+ * App theme. The font size setting scales every text on every screen by
+ * changing the density font scale, so hardcoded sp sizes scale too.
+ */
 @Composable
 fun HnessLinkTheme(
     fontSize: FontSizeSetting = FontSizeSetting.NORMAL,
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(
-        colorScheme = RoadSyncColors,
-        typography = typography(fontSize.scale),
-        content = content,
-    )
+    val density = LocalDensity.current
+    CompositionLocalProvider(
+        LocalDensity provides Density(
+            density = density.density,
+            fontScale = density.fontScale * fontSize.scale,
+        ),
+    ) {
+        MaterialTheme(
+            colorScheme = RoadSyncColors,
+            typography = typography(),
+            content = content,
+        )
+    }
 }
