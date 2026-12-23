@@ -1,6 +1,7 @@
 package com.hnesslink.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -26,6 +28,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -37,15 +42,16 @@ import com.hnesslink.MapApp
 import com.hnesslink.R
 import com.hnesslink.ui.theme.HnessColors
 
-private enum class SettingsDialog { MUSIC, MAP, FONT, ABOUT }
+private enum class SettingsDialog { MUSIC, MAP, FONT, WHATS_NEW, ABOUT }
 
-private const val SETTINGS_ROW_COUNT = 5
+private const val SETTINGS_ROW_COUNT = 8
 
-/** RoadSync-style settings: nav app, active player, font, bike connection and About. */
+/** Settings screen: map app, music app, font, network, screen, bike connection and About. */
 @Composable
 fun SettingsScreen(vm: HnessViewModel) {
     val state by vm.settingsState.collectAsStateWithLifecycle()
     val settings = state.settings
+    val compact = LocalConfiguration.current.screenHeightDp < 480
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
     var dialogSel by remember { mutableIntStateOf(0) }
     var selectedRow by remember { mutableIntStateOf(0) }
@@ -82,8 +88,14 @@ fun SettingsScreen(vm: HnessViewModel) {
                 dialogSel = FontSizeSetting.entries.indexOf(settings.fontSize).coerceAtLeast(0)
                 dialog = SettingsDialog.FONT
             }
-            3 -> vm.navigate(Route(AppScreen.CONNECTION))
-            4 -> {
+            3 -> vm.setNetworkEnabled(!settings.networkEnabled)
+            4 -> vm.setKeepScreenOn(!settings.keepScreenOn)
+            5 -> vm.navigate(Route(AppScreen.CONNECTION))
+            6 -> {
+                dialogSel = 0
+                dialog = SettingsDialog.WHATS_NEW
+            }
+            7 -> {
                 dialogSel = 0
                 dialog = SettingsDialog.ABOUT
             }
@@ -108,6 +120,7 @@ fun SettingsScreen(vm: HnessViewModel) {
                 FontSizeSetting.entries.getOrNull(index)?.let { vm.setFontSize(it) }
                 dialog = null
             }
+            SettingsDialog.WHATS_NEW -> dialog = null
             SettingsDialog.ABOUT -> dialog = null
             null -> Unit
         }
@@ -117,6 +130,7 @@ fun SettingsScreen(vm: HnessViewModel) {
         SettingsDialog.MUSIC -> musicOptions.size
         SettingsDialog.MAP -> mapOptions.size
         SettingsDialog.FONT -> fontOptions.size
+        SettingsDialog.WHATS_NEW -> 1
         SettingsDialog.ABOUT -> 1
         null -> 0
     }
@@ -146,7 +160,7 @@ fun SettingsScreen(vm: HnessViewModel) {
     }
     LaunchedEffect(selectedRow) {
         try {
-            scrollState.animateScrollTo((selectedRow * 108 * density.density).toInt())
+            scrollState.animateScrollTo((selectedRow * 88 * density.density).toInt())
         } catch (_: Exception) {
             // Ignore scroll errors on a short screen.
         }
@@ -156,34 +170,24 @@ fun SettingsScreen(vm: HnessViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .background(HnessColors.Background)
-            .statusBarsPadding()
-            .padding(horizontal = 20.dp),
+            .statusBarsPadding(),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RsBackButton(onClick = vm::back)
-            Spacer(Modifier.padding(start = 14.dp))
-            Text(
-                text = stringResource(R.string.rs_settings),
-                fontSize = 30.sp,
-                fontWeight = FontWeight.Bold,
-                color = HnessColors.TextPrimary,
-            )
-        }
+        HnHeader(
+            title = stringResource(R.string.rs_settings),
+            onBack = vm::back,
+            compact = compact,
+        )
 
         Column(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(scrollState)
-                .padding(top = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = 20.dp)
+                .padding(top = if (compact) 4.dp else 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            RsSectionLabel(stringResource(R.string.rs_quick_settings))
-            RsListTile(
+            HnSectionLabel(stringResource(R.string.rs_quick_settings))
+            HnListRow(
                 title = stringResource(R.string.settings_nav_app),
                 subtitle = settings.mapApp.label,
                 trailing = stringResource(R.string.rs_change),
@@ -191,41 +195,86 @@ fun SettingsScreen(vm: HnessViewModel) {
                 onClick = { openRow(0) },
             )
 
-            Spacer(Modifier.height(6.dp))
-            RsSectionLabel(stringResource(R.string.rs_advanced_settings))
-            RsListTile(
+            Spacer(Modifier.height(2.dp))
+            HnSectionLabel(stringResource(R.string.rs_advanced_settings))
+            HnListRow(
                 title = stringResource(R.string.rs_active_player),
                 subtitle = musicLabel,
                 trailing = stringResource(R.string.rs_change),
                 selected = selectedRow == 1,
                 onClick = { openRow(1) },
             )
-            RsListTile(
+            HnListRow(
                 title = stringResource(R.string.settings_font_size),
                 subtitle = settings.fontSize.label,
                 trailing = stringResource(R.string.rs_change),
                 selected = selectedRow == 2,
                 onClick = { openRow(2) },
             )
-            RsListTile(
+            HnToggleRow(
+                title = stringResource(R.string.settings_network_access),
+                subtitle = stringResource(
+                    if (settings.networkEnabled) R.string.settings_network_on else R.string.settings_network_off,
+                ),
+                checked = settings.networkEnabled,
+                onToggle = { openRow(3) },
+                selected = selectedRow == 3,
+            )
+            HnToggleRow(
+                title = stringResource(R.string.settings_keep_screen_on),
+                subtitle = stringResource(
+                    if (settings.keepScreenOn) {
+                        R.string.settings_keep_screen_on_desc
+                    } else {
+                        R.string.settings_off
+                    },
+                ),
+                checked = settings.keepScreenOn,
+                onToggle = { openRow(4) },
+                selected = selectedRow == 4,
+            )
+            HnListRow(
                 title = stringResource(R.string.rs_bike_connection),
                 subtitle = stringResource(
                     if (state.connected) R.string.rs_connected else R.string.rs_not_connected,
                 ),
-                selected = selectedRow == 3,
-                onClick = { openRow(3) },
+                selected = selectedRow == 5,
+                onClick = { openRow(5) },
             )
-            RsListTile(
+            HnListRow(
+                title = stringResource(R.string.settings_whats_new),
+                subtitle = stringResource(R.string.whats_new_title),
+                selected = selectedRow == 6,
+                onClick = { openRow(6) },
+            )
+            HnListRow(
                 title = stringResource(R.string.settings_about),
                 subtitle = stringResource(R.string.about_version),
-                selected = selectedRow == 4,
-                onClick = { openRow(4) },
+                selected = selectedRow == 7,
+                onClick = { openRow(7) },
+            )
+            Text(
+                text = stringResource(R.string.settings_battery_hint),
+                fontSize = 15.sp,
+                color = HnessColors.TextSecondary,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+            )
+            Text(
+                text = stringResource(R.string.settings_creator),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = HnessColors.Accent,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
             )
         }
 
-        Spacer(Modifier.height(12.dp))
-        RsReturnTile(onClick = vm::back)
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(8.dp))
+        HnBackTile(
+            onClick = vm::back,
+            modifier = Modifier.padding(horizontal = 20.dp),
+            height = if (compact) 56 else 64,
+        )
+        Spacer(Modifier.height(if (compact) 8.dp else 14.dp))
     }
 
     when (dialog) {
@@ -262,15 +311,40 @@ fun SettingsScreen(vm: HnessViewModel) {
             },
         )
 
+        SettingsDialog.WHATS_NEW -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            containerColor = HnessColors.Surface,
+            titleContentColor = HnessColors.TextPrimary,
+            textContentColor = HnessColors.TextPrimary,
+            title = { Text(stringResource(R.string.whats_new_title)) },
+            text = {
+                Text(
+                    text = stringResource(R.string.whats_new_body),
+                    fontSize = 17.sp,
+                    lineHeight = 26.sp,
+                    color = HnessColors.TextPrimary,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { dialog = null }) {
+                    Text(stringResource(R.string.common_close), color = HnessColors.Accent)
+                }
+            },
+        )
+
         SettingsDialog.ABOUT -> AlertDialog(
             onDismissRequest = { dialog = null },
+            containerColor = HnessColors.Surface,
+            titleContentColor = HnessColors.TextPrimary,
+            textContentColor = HnessColors.TextPrimary,
             title = { Text(stringResource(R.string.settings_about)) },
             text = {
                 Column {
                     Text(
                         text = stringResource(R.string.app_name),
                         fontSize = 22.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
+                        color = HnessColors.TextPrimary,
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -284,11 +358,18 @@ fun SettingsScreen(vm: HnessViewModel) {
                         fontSize = 16.sp,
                         color = HnessColors.TextSecondary,
                     )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.about_creator),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = HnessColors.Accent,
+                    )
                 }
             },
             confirmButton = {
                 TextButton(onClick = { dialog = null }) {
-                    Text(stringResource(R.string.common_close))
+                    Text(stringResource(R.string.common_close), color = HnessColors.Accent)
                 }
             },
         )
@@ -307,35 +388,45 @@ private fun ChoiceDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = HnessColors.Surface,
+        titleContentColor = HnessColors.TextPrimary,
+        textContentColor = HnessColors.TextPrimary,
         title = { Text(title) },
         text = {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState()),
-            ) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 options.forEachIndexed { index, (label, selected) ->
+                    val rowSelected = selectedIndex == index
+                    val shape = RoundedCornerShape(10.dp)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(shape)
                             .background(
-                                if (selectedIndex == index) HnessColors.SurfaceVariant else HnessColors.Background,
+                                if (rowSelected) HnessColors.SelectedSurface else Color.Transparent,
+                            )
+                            .then(
+                                if (rowSelected) {
+                                    Modifier.border(2.dp, HnessColors.Accent, shape)
+                                } else {
+                                    Modifier
+                                },
                             )
                             .clickable { onSelect(index) }
-                            .padding(horizontal = 10.dp, vertical = 12.dp),
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             text = label,
-                            fontSize = 19.sp,
+                            fontSize = 18.sp,
+                            fontWeight = if (rowSelected) FontWeight.SemiBold else FontWeight.Normal,
                             color = when {
-                                selectedIndex == index -> HnessColors.Mint
-                                selected -> HnessColors.Mint
+                                rowSelected || selected -> HnessColors.Accent
                                 else -> HnessColors.TextPrimary
                             },
                             modifier = Modifier.weight(1f),
                         )
                         if (selected) {
-                            Text(text = "✓", fontSize = 20.sp, color = HnessColors.Mint)
+                            Text(text = "✓", fontSize = 19.sp, color = HnessColors.Accent)
                         }
                     }
                 }
@@ -343,7 +434,7 @@ private fun ChoiceDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.common_close))
+                Text(stringResource(R.string.common_close), color = HnessColors.Accent)
             }
         },
     )

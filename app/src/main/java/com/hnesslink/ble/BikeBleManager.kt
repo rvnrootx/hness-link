@@ -74,6 +74,7 @@ class BikeBleManager(context: Context) {
             // Experimental: send turn text to the dash as SAB live-screen frames.
             // Off by default: the Hness CB350 LCD has no navigation display area.
             navigationDisplayEnabled = prefs.getBoolean(KEY_NAVIGATION_ENABLED, false),
+            savedBikeName = prefs.getString(KEY_SAVED_BIKE_NAME, null),
         ),
     )
     val state: StateFlow<BikeConnectionState> = _state.asStateFlow()
@@ -203,6 +204,8 @@ class BikeBleManager(context: Context) {
                 reconnectDelayMs = 0L,
                 showDisconnectedBanner = false,
                 writeInProgress = false,
+                rssi = null,
+                lastDataAtMs = 0L,
             )
         }
         log(LogDirection.INFO, "Scan started for service ${Protocol.ADVERTISED_SERVICE_UUID}.")
@@ -250,10 +253,65 @@ class BikeBleManager(context: Context) {
                 reconnectDelayMs = 0L,
                 showDisconnectedBanner = false,
                 writeInProgress = false,
+                rssi = null,
+                lastDataAtMs = 0L,
             )
         }
         log(LogDirection.INFO, "Session stopped by user.")
         stopForegroundService()
+    }
+
+    /** Scans for the saved bike so it connects again by itself after it powers on. */
+    fun autoConnectIfSaved(): Boolean {
+        if (_state.value.isActive) return false
+        if (prefs.getString(KEY_SAVED_BIKE_NAME, null).isNullOrBlank()) return false
+        if (!Protocol.isBikeConfigured) return false
+        if (!BlePermissions.hasBle(appContext)) return false
+        val adapter = bluetoothAdapter ?: return false
+        val enabled = try {
+            adapter.isEnabled
+        } catch (_: SecurityException) {
+            false
+        }
+        if (!enabled) return false
+        log(LogDirection.INFO, "Auto connect: scanning for the saved bike.")
+        startScan()
+        return true
+    }
+
+    /** Removes the saved bike so it no longer connects automatically. */
+    fun forgetSavedBike() {
+        prefs.edit()
+            .remove(KEY_SAVED_BIKE_ADDRESS)
+            .remove(KEY_SAVED_BIKE_NAME)
+            .apply()
+        _state.update { it.copy(savedBikeName = null) }
+        log(LogDirection.INFO, "Saved bike forgotten. Auto connect is off.")
+        if (_state.value.isActive) stopSession()
+    }
+
+    /** Reads fresh signal strength from the connected bike. */
+    fun testConnection(): Boolean {
+        if (_state.value.phase != ConnectionPhase.Connected) {
+            log(LogDirection.ERROR, "Connection test ignored: bike is not connected.")
+            return false
+        }
+        val gatt = activeGatt ?: return false
+        log(LogDirection.INFO, "Connection test: reading signal strength...")
+        requestRemoteRssi(gatt)
+        return true
+    }
+
+    private fun requestRemoteRssi(gatt: BluetoothGatt) {
+        try {
+            if (!gatt.readRemoteRssi()) {
+                log(LogDirection.ERROR, "Signal strength read could not start.")
+            }
+        } catch (e: SecurityException) {
+            log(LogDirection.ERROR, "Signal strength read denied: ${e.message}.")
+        } catch (_: RuntimeException) {
+            log(LogDirection.ERROR, "Signal strength read failed.")
+        }
     }
 
     /** Send Protocol.REPLAY_FRAME once to Data.ControlPoint. */
@@ -557,7 +615,7 @@ class BikeBleManager(context: Context) {
             LogDirection.INFO,
             "Found bike: $name (${address ?: "address hidden"}), RSSI ${result.rssi} dBm.",
         )
-        _state.update { it.copy(deviceName = name, deviceAddress = address) }
+        _state.update { it.copy(deviceName = name, deviceAddress = address, rssi = result.rssi) }
         connectToDevice(device, name)
     }
 
@@ -640,6 +698,7 @@ class BikeBleManager(context: Context) {
                 notifyCharacteristicUuid = null,
                 reconnectDelayMs = 0L,
                 writeInProgress = false,
+                lastDataAtMs = 0L,
             )
         }
         val addressText = _state.value.deviceAddress ?: "address hidden"
@@ -758,6 +817,10 @@ class BikeBleManager(context: Context) {
             mainHandler.post { handleMtuChanged(gatt, mtu, status) }
         }
 
+        override fun onReadRemoteRssi(gatt: BluetoothGatt, rssi: Int, status: Int) {
+            mainHandler.post { handleRemoteRssi(gatt, rssi, status) }
+        }
+
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
             mainHandler.post { handleServicesDiscovered(gatt, status) }
         }
@@ -861,6 +924,16 @@ class BikeBleManager(context: Context) {
 
             else -> log(LogDirection.INFO, "GATT state changed: newState=$newState, status=$status.")
         }
+    }
+
+    private fun handleRemoteRssi(gatt: BluetoothGatt, rssi: Int, status: Int) {
+        if (gatt !== activeGatt) return
+        if (status != BluetoothGatt.GATT_SUCCESS) {
+            log(LogDirection.ERROR, "Signal strength read failed (status=$status).")
+            return
+        }
+        _state.update { it.copy(rssi = rssi) }
+        log(LogDirection.INFO, "Signal strength: $rssi dBm.")
     }
 
     private fun handleMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
@@ -1208,6 +1281,15 @@ class BikeBleManager(context: Context) {
         reconnectAttempts = 0
         scanningForReconnect = false
         val mtu = _state.value.mtu
+        val bikeAddress = _state.value.deviceAddress
+        val bikeName = _state.value.deviceName
+        val savedName = bikeName ?: bikeAddress
+        if (!savedName.isNullOrBlank()) {
+            prefs.edit()
+                .putString(KEY_SAVED_BIKE_ADDRESS, bikeAddress.orEmpty())
+                .putString(KEY_SAVED_BIKE_NAME, savedName)
+                .apply()
+        }
         _state.update {
             it.copy(
                 phase = ConnectionPhase.Connected,
@@ -1216,9 +1298,11 @@ class BikeBleManager(context: Context) {
                 reconnectDelayMs = 0L,
                 showDisconnectedBanner = false,
                 writeInProgress = false,
+                savedBikeName = savedName ?: it.savedBikeName,
             )
         }
         log(LogDirection.INFO, "Bike ready. Setup complete. MTU=${mtu ?: "?"} bytes.")
+        requestRemoteRssi(gatt)
         HnessLinkApp.from(appContext).onBikeConnected()
         maybeSendNavigationScreen(force = true)
     }
@@ -1329,6 +1413,7 @@ class BikeBleManager(context: Context) {
             pendingRead = null
             if (status == BluetoothGatt.GATT_SUCCESS) {
                 logBytes(LogDirection.RX, "read <- ${characteristic.uuid}", value)
+                _state.update { it.copy(lastDataAtMs = System.currentTimeMillis()) }
                 deferred.complete(value)
             } else {
                 log(LogDirection.ERROR, "Read of ${characteristic.uuid} failed (status=$status).")
@@ -1366,6 +1451,7 @@ class BikeBleManager(context: Context) {
         value: ByteArray,
     ) {
         if (gatt !== activeGatt) return
+        _state.update { it.copy(lastDataAtMs = System.currentTimeMillis()) }
         val uuid = characteristic.uuid
         when (uuid) {
             dataControlCharacteristic?.uuid -> {
@@ -1567,6 +1653,8 @@ class BikeBleManager(context: Context) {
                 writeCharacteristicUuid = null,
                 notifyCharacteristicUuid = null,
                 writeInProgress = false,
+                rssi = null,
+                lastDataAtMs = 0L,
             )
         }
         scheduleReconnect(reason)
@@ -1808,6 +1896,8 @@ class BikeBleManager(context: Context) {
         private const val PREFS_NAME = "sab_pairing"
         private const val KEY_PREFIX = "aes_key_"
         private const val KEY_NAVIGATION_ENABLED = "navigation_display_enabled"
+        private const val KEY_SAVED_BIKE_ADDRESS = "saved_bike_address"
+        private const val KEY_SAVED_BIKE_NAME = "saved_bike_name"
         private const val NAVIGATION_MIN_INTERVAL_MS = 800L
         private const val NAVIGATION_REFRESH_MS = 10_000L
     }

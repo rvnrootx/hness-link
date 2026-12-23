@@ -6,8 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -16,13 +16,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -33,22 +34,26 @@ import androidx.compose.ui.unit.sp
 import com.hnesslink.R
 import com.hnesslink.ui.theme.HnessColors
 
-/** Background colour for a tile or row: lighter green-charcoal when the bike keys select it. */
+/** Card or row fill: selected rows use the accent tint, other rows use the surface colour. */
 fun tileColor(selected: Boolean): Color =
     if (selected) HnessColors.SelectedSurface else HnessColors.Surface
 
-/** Strong mint outline for the selected tile or row, easy to see from arm's length. */
-fun Modifier.selectedBorder(selected: Boolean, shape: androidx.compose.ui.graphics.Shape): Modifier =
-    if (selected) border(3.dp, HnessColors.Mint, shape) else this
+/** Strong accent border for the selected row or card. */
+fun Modifier.selectedBorder(selected: Boolean, shape: Shape): Modifier =
+    if (selected) {
+        border(3.dp, HnessColors.Accent, shape)
+    } else {
+        border(1.dp, HnessColors.Outline, shape)
+    }
 
-/** Round dark icon button, like the back and menu buttons in RoadSync. */
+/** Round icon button used for Back and other single-icon controls. */
 @Composable
-fun RsCircleButton(
+fun HnCircleButton(
     onClick: () -> Unit,
     contentDescription: String,
     modifier: Modifier = Modifier,
     size: Int = 56,
-    iconSize: Int = 30,
+    iconSize: Int = 28,
     content: @Composable () -> Unit,
 ) {
     Box(
@@ -56,6 +61,7 @@ fun RsCircleButton(
             .size(size.dp)
             .clip(CircleShape)
             .background(HnessColors.Surface)
+            .border(1.dp, HnessColors.Outline, CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -68,171 +74,303 @@ fun RsCircleButton(
     }
 }
 
-/** Square Navigation tile with a live map preview inside. */
+/** Back button used in the top-left corner of every sub screen. */
 @Composable
-fun RsNavMenuTile(
-    label: String,
-    iconRes: Int,
-    iconTint: Color,
+fun HnBackButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    selected: Boolean = false,
-    detail: String? = null,
-    mapContent: @Composable () -> Unit = {},
+    size: Int = 56,
 ) {
-    val shape = RoundedCornerShape(16.dp)
-    Box(
+    HnCircleButton(
+        onClick = onClick,
+        contentDescription = stringResource(R.string.common_back),
+        modifier = modifier,
+        size = size,
+        iconSize = if (size < 52) 24 else 28,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_back),
+            contentDescription = null,
+            tint = HnessColors.TextPrimary,
+            modifier = Modifier.size(28.dp),
+        )
+    }
+}
+
+/** One consistent title bar for every screen: back button, title and optional trailing control. */
+@Composable
+fun HnHeader(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    compact: Boolean = false,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
+) {
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(1f)
-            .clip(shape)
-            .background(HnessColors.Surface)
-            .selectedBorder(selected, shape),
+            .padding(
+                start = 16.dp,
+                end = 20.dp,
+                top = if (compact) 4.dp else 12.dp,
+                bottom = if (compact) 4.dp else 6.dp,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        mapContent()
-        // Transparent layer so a tap still opens Navigation while the map is under it.
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .clickable(onClick = onClick),
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(150.dp)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Transparent, Color(0xE60B100F)),
-                    ),
-                ),
-        )
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(horizontal = 22.dp, vertical = 18.dp),
-        ) {
-            if (!detail.isNullOrBlank()) {
+        HnBackButton(onClick = onBack, size = if (compact) 48 else 56)
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontSize = if (compact) 24.sp else 28.sp,
+                fontWeight = FontWeight.Bold,
+                color = HnessColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
                 Text(
-                    text = detail,
-                    fontSize = 18.sp,
+                    text = subtitle,
+                    fontSize = if (compact) 14.sp else 15.sp,
                     color = HnessColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(4.dp))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    painter = painterResource(iconRes),
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(36.dp),
-                )
-                Spacer(Modifier.width(14.dp))
-                Text(
-                    text = label,
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = HnessColors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
+        if (trailing != null) {
+            Spacer(Modifier.width(10.dp))
+            trailing()
+        }
     }
 }
 
-/** Large dark menu tile with a coloured icon and big label. */
+/** Small heading above a group of rows. */
 @Composable
-fun RsMenuTile(
-    label: String,
-    iconRes: Int,
-    iconTint: Color,
+fun HnSectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        fontSize = 16.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = HnessColors.TextSecondary,
+        modifier = modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+    )
+}
+
+/** Full-width list row with large text and optional icon. */
+@Composable
+fun HnListRow(
+    title: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    trailing: String? = null,
     selected: Boolean = false,
-    height: Int = 96,
+    iconRes: Int? = null,
+    destructive: Boolean = false,
+    height: Int? = null,
 ) {
     val shape = RoundedCornerShape(16.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(height.dp)
+            .then(if (height != null) Modifier.height(height.dp) else Modifier)
             .clip(shape)
             .background(tileColor(selected))
             .selectedBorder(selected, shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(36.dp),
-        )
-        Spacer(Modifier.width(24.dp))
-        Text(
-            text = label,
-            fontSize = 30.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = HnessColors.TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (iconRes != null) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(HnessColors.SurfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = when {
+                        destructive -> HnessColors.Red
+                        selected -> HnessColors.Accent
+                        else -> HnessColors.TextPrimary
+                    },
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontSize = 21.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (destructive) HnessColors.Red else HnessColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    fontSize = 16.sp,
+                    color = HnessColors.TextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (trailing != null) {
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = trailing,
+                fontSize = 16.sp,
+                color = HnessColors.TextSecondary,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
-/** Grey "Return to Menu" tile. */
+/** Settings row with a switch. The full row toggles, and the switch shows the real state. */
 @Composable
-fun RsReturnTile(
-    onClick: () -> Unit,
+fun HnToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onToggle: () -> Unit,
+    selected: Boolean,
     modifier: Modifier = Modifier,
-    label: String = stringResource(R.string.rs_return_to_menu),
-    height: Int = 96,
 ) {
+    val shape = RoundedCornerShape(16.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(height.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(HnessColors.SurfaceVariant)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 24.dp),
+            .clip(shape)
+            .background(tileColor(selected))
+            .selectedBorder(selected, shape)
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_menu_lines),
-            contentDescription = null,
-            tint = HnessColors.TextPrimary,
-            modifier = Modifier.size(32.dp),
-        )
-        Spacer(Modifier.width(22.dp))
-        Text(
-            text = label,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = HnessColors.TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontSize = 21.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = HnessColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                fontSize = 16.sp,
+                color = HnessColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(checked = checked, onCheckedChange = { onToggle() })
+    }
+}
+
+/**
+ * Big tap target card for the home screen. The top tap layer keeps the whole
+ * card clickable, with the bike keys and with a finger or glove.
+ */
+@Composable
+fun HnFeatureCard(
+    label: String,
+    detail: String?,
+    iconRes: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    height: Int = 136,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val shape = RoundedCornerShape(20.dp)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height.dp)
+            .clip(shape)
+            .background(tileColor(selected))
+            .selectedBorder(selected, shape),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(if (height < 120) 48.dp else 58.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (selected) HnessColors.AccentDark else HnessColors.SurfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = if (selected) HnessColors.Accent else HnessColors.TextPrimary,
+                    modifier = Modifier.size(if (height < 120) 28.dp else 32.dp),
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    fontSize = if (height < 120) 24.sp else 28.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = HnessColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!detail.isNullOrBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = detail,
+                        fontSize = 16.sp,
+                        color = HnessColors.TextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (trailing != null) {
+                Spacer(Modifier.width(10.dp))
+                trailing()
+            }
+        }
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clickable(onClick = onClick),
         )
     }
 }
 
-/** Big square action tile (pause, next, hang up, reply). */
+/** Big square action button (answer, decline, play, pause, next). */
 @Composable
-fun RsActionTile(
+fun HnActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     containerColor: Color = HnessColors.SurfaceVariant,
-    height: Int = 108,
+    height: Int = 92,
     content: @Composable () -> Unit,
 ) {
     Box(
         modifier = modifier
             .height(height.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(containerColor)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -241,105 +379,115 @@ fun RsActionTile(
     }
 }
 
-/** Round avatar with the first letter of a name. */
+/** Full-width text button with a large touch target. */
 @Composable
-fun RsAvatar(name: String, modifier: Modifier = Modifier, size: Int = 150) {
-    val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+fun HnButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    containerColor: Color = HnessColors.Accent,
+    contentColor: Color = HnessColors.OnAccent,
+    height: Int = 80,
+) {
     Box(
         modifier = modifier
-            .size(size.dp)
-            .clip(CircleShape)
-            .background(HnessColors.SurfaceVariant),
+            .fillMaxWidth()
+            .height(height.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(containerColor)
+            .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = initial,
-            fontSize = (size * 0.44f).sp,
-            fontWeight = FontWeight.SemiBold,
-            color = HnessColors.TextPrimary,
+            text = text,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold,
+            color = contentColor,
+            textAlign = TextAlign.Center,
         )
     }
 }
 
-/** Small header used above lists on the sub screens. */
+/** Bottom back tile used on sub screens. */
 @Composable
-fun RsSectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        fontSize = 18.sp,
-        fontWeight = FontWeight.Medium,
-        color = HnessColors.TextSecondary,
-        modifier = modifier,
-    )
-}
-
-/** Full-width dark tile used for lists such as favorites, recent calls and settings. */
-@Composable
-fun RsListTile(
-    title: String,
+fun HnBackTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    subtitle: String? = null,
-    trailing: String? = null,
-    selected: Boolean = false,
+    label: String = stringResource(R.string.common_back),
+    height: Int = 64,
 ) {
-    val shape = RoundedCornerShape(14.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(tileColor(selected))
-            .selectedBorder(selected, shape)
+            .height(height.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(HnessColors.SurfaceVariant)
+            .border(1.dp, HnessColors.Outline, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 22.dp, vertical = 18.dp),
+            .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Medium,
-                color = HnessColors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!subtitle.isNullOrBlank()) {
-                Text(
-                    text = subtitle,
-                    fontSize = 17.sp,
-                    color = HnessColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        if (trailing != null) {
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = trailing,
-                fontSize = 17.sp,
-                color = HnessColors.TextSecondary,
-                textAlign = TextAlign.End,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-/** Back button used in the top-left corner of sub screens. */
-@Composable
-fun RsBackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    RsCircleButton(
-        onClick = onClick,
-        contentDescription = stringResource(R.string.common_back),
-        modifier = modifier,
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_back),
             contentDescription = null,
             tint = HnessColors.TextPrimary,
-            modifier = Modifier.size(30.dp),
+            modifier = Modifier.size(26.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = label,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = HnessColors.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Round avatar with the first letter of a name. */
+@Composable
+fun HnAvatar(name: String, modifier: Modifier = Modifier, size: Int = 110) {
+    val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+    Box(
+        modifier = modifier
+            .size(size.dp)
+            .clip(CircleShape)
+            .background(HnessColors.SurfaceVariant)
+            .border(2.dp, HnessColors.Accent, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = initial,
+            fontSize = (size * 0.44f).sp,
+            fontWeight = FontWeight.Bold,
+            color = HnessColors.TextPrimary,
+        )
+    }
+}
+
+/** Small chip used for nearby searches on the Navigation screen. */
+@Composable
+fun HnChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(24.dp)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(tileColor(selected))
+            .selectedBorder(selected, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+    ) {
+        Text(
+            text = label,
+            fontSize = 19.sp,
+            fontWeight = FontWeight.Medium,
+            color = HnessColors.TextPrimary,
         )
     }
 }

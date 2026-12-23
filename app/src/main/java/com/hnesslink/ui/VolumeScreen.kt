@@ -2,8 +2,8 @@ package com.hnesslink.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
@@ -22,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -33,7 +35,7 @@ import com.hnesslink.R
 import com.hnesslink.ui.theme.HnessColors
 import kotlin.math.roundToInt
 
-/** RoadSync-style volume screen with one big slider. */
+/** Volume screen: one clear job with one big slider. */
 @Composable
 fun VolumeScreen(vm: HnessViewModel) {
     val volumeState by vm.mediaVolumeState.collectAsStateWithLifecycle()
@@ -49,63 +51,71 @@ fun VolumeScreen(vm: HnessViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .background(HnessColors.Background)
-            .statusBarsPadding()
-            .padding(horizontal = 20.dp),
+            .statusBarsPadding(),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RsBackButton(onClick = vm::back)
-        }
+        HnHeader(
+            title = stringResource(R.string.rs_volume),
+            onBack = vm::back,
+            compact = compact,
+        )
 
         Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_volume),
-                contentDescription = null,
-                tint = HnessColors.TextPrimary,
-                modifier = Modifier.size((if (compact) 72 else 110).dp),
-            )
-            Spacer(Modifier.height(if (compact) 12.dp else 22.dp))
+            Box(
+                modifier = Modifier
+                    .size(if (compact) 74.dp else 104.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(HnessColors.Surface),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_volume),
+                    contentDescription = null,
+                    tint = HnessColors.Accent,
+                    modifier = Modifier.size(if (compact) 40.dp else 52.dp),
+                )
+            }
+            Spacer(Modifier.height(if (compact) 8.dp else 18.dp))
             Text(
-                text = stringResource(R.string.rs_volume),
-                fontSize = 34.sp,
+                text = stringResource(R.string.settings_volume_level),
+                fontSize = if (compact) 22.sp else 26.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = HnessColors.TextPrimary,
             )
-            Spacer(Modifier.height(if (compact) 18.dp else 36.dp))
+            Spacer(Modifier.height(if (compact) 8.dp else 20.dp))
             Slider(
                 value = current.toFloat(),
                 onValueChange = { value -> vm.setMediaVolume(value.roundToInt()) },
                 valueRange = 0f..max.toFloat(),
                 steps = (max - 1).coerceAtLeast(0),
                 colors = SliderDefaults.colors(
-                    thumbColor = HnessColors.Mint,
-                    activeTrackColor = HnessColors.Mint,
+                    thumbColor = HnessColors.Accent,
+                    activeTrackColor = HnessColors.Accent,
                     inactiveTrackColor = HnessColors.SurfaceVariant,
                 ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
+                modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = "${current * 100 / max}%",
-                fontSize = 26.sp,
-                color = HnessColors.TextSecondary,
+                fontSize = if (compact) 28.sp else 36.sp,
+                fontWeight = FontWeight.Bold,
+                color = HnessColors.TextPrimary,
             )
         }
 
-        RsReturnTile(onClick = vm::back, height = if (compact) 76 else 96)
-        Spacer(Modifier.height(if (compact) 8.dp else 20.dp))
+        HnBackTile(
+            onClick = vm::back,
+            modifier = Modifier.padding(horizontal = 20.dp),
+            height = if (compact) 56 else 64,
+        )
+        Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
     }
 }

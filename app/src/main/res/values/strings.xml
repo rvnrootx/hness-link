@@ -1,6 +1,9 @@
 <resources>
     <string name="app_name">Hness Link</string>
     <string name="app_subtitle">Hness Link for CB350 H\'ness</string>
+    <string name="splash_creator">by rvnrootx</string>
+    <string name="settings_creator">Hness Link by rvnrootx</string>
+    <string name="about_creator">Creator: rvnrootx</string>
 
     <!-- Common -->
     <string name="common_cancel">Cancel</string>
@@ -31,6 +34,16 @@
     <string name="conn_setup">Setting up bike link…</string>
     <string name="conn_reconnecting">Reconnecting…</string>
     <string name="conn_bike_name">CB350 H\'ness</string>
+    <string name="conn_test_connection">Test connection</string>
+    <string name="conn_test_hint">Connect the bike to test the link.</string>
+    <string name="conn_test_not_connected">Connect the bike first, then test.</string>
+    <string name="conn_signal_strength">Signal strength</string>
+    <string name="conn_last_data">Last data from bike</string>
+    <string name="conn_no_data">No data yet</string>
+    <string name="conn_last_data_ago">%1$s (%2$ds ago)</string>
+    <string name="conn_forget_bike">Forget saved bike</string>
+    <string name="conn_forget_action">Forget</string>
+    <string name="conn_forget_hint">Stops automatic connect. You can scan again later.</string>
 
     <!-- Top bar / banners -->
     <string name="topbar_disconnected_banner">Bike disconnected</string>
@@ -173,7 +186,7 @@
     <!-- Bottom of main scroll -->
     <string name="main_settings">Settings</string>
     <string name="main_about">About</string>
-    <string name="about_version">Version 1.0.0</string>
+    <string name="about_version">Version 1.0.3</string>
     <string name="about_title">About</string>
 
     <!-- Rides -->
@@ -256,6 +269,16 @@
     <string name="settings_theme">Theme</string>
     <string name="settings_theme_dark">Dark (only)</string>
     <string name="settings_font_size">Font size</string>
+    <string name="settings_network_access">Network access</string>
+    <string name="settings_network_on">On</string>
+    <string name="settings_network_off">Off</string>
+    <string name="settings_keep_screen_on">Keep screen on</string>
+    <string name="settings_keep_screen_on_desc">On while Navigation is open</string>
+    <string name="settings_off">Off</string>
+    <string name="settings_whats_new">What\'s new</string>
+    <string name="whats_new_title">What\'s new in 1.0.3</string>
+    <string name="whats_new_body">• New HnessLink look with a large clock and simple cards\n• Auto connect to your saved bike\n• Forget saved bike in Connection\n• Test connection shows signal strength and last data time\n• Keep screen on option for Navigation\n• Delete a ride from Trip History with a confirm step\n• Tap the Menu map preview to open Navigation\n• Battery hint in Settings</string>
+    <string name="settings_battery_hint">Battery tip: turn off the live map when you do not need it.</string>
     <string name="settings_card_order">Card order</string>
     <string name="settings_card_up">Move up</string>
     <string name="settings_card_down">Move down</string>
@@ -299,7 +322,7 @@
     <string name="crash_im_ok">I\'m OK</string>
     <string name="crash_sos_sent">SOS Sent</string>
     <string name="crash_sos_hint">SOS will be sent to your emergency contact when the countdown ends.</string>
-    <!-- RoadSync clone UI -->
+    <!-- HnessLink UI -->
     <string name="rs_return_to_menu">Return to Menu</string>
     <string name="rs_navigation">Navigation</string>
     <string name="rs_call">Call</string>
@@ -342,7 +365,14 @@
     <string name="rs_active_player_label">Active player: %1$s</string>
     <string name="rs_playing">playing</string>
     <string name="rs_assistant">Assistant</string>
+    <string name="home_maps">Maps</string>
+    <string name="home_calls">Calls</string>
+    <string name="home_maps_hint">Live map and routes</string>
+    <string name="home_calls_hint">Recent calls and favorites</string>
+    <string name="call_decline">Decline</string>
+    <string name="comm_dismiss">Dismiss</string>
     <string name="rs_ask_assistant">Ask Google Assistant</string>
+    <string name="assistant_not_available">Google Assistant could not open on this phone.</string>
     <string name="nav_waiting_gps">Waiting for GPS</string>
     <string name="nav_live_loading">Map loading</string>
     <string name="conn_perm_title">Permissions</string>

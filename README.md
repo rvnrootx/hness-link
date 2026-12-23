@@ -65,6 +65,40 @@ keyPassword=your-password
 Then run `./gradlew assembleRelease`. The signed APK is written to
 `app/build/outputs/apk/release/app-release.apk`.
 
+`keystore.properties` and the `keystore/` folder are ignored by git and are
+not tracked in the repository. Never commit them.
+
+Keep the release signing key the same for every release. Never change or
+replace `keystore/hnesslink-release.jks`. A different key or a lower or
+equal versionCode makes Android refuse the update.
+
+## Release steps
+
+1. Raise `versionCode` and `versionName` in `app/build.gradle.kts` (for
+example `6` and `1.0.3`). Also update the version and "What's new" text in
+`app/src/main/res/values/strings.xml`.
+2. Keep `keystore.properties` and the `keystore/` folder in place. They are
+not tracked in git.
+3. Run a clean release build and the unit tests with JDK 17:
+
+```sh
+export JAVA_HOME=/path/to/jdk17
+export ANDROID_HOME=/path/to/android-sdk
+./gradlew clean :app:assembleRelease :app:testDebugUnitTest
+```
+
+4. Print the APK SHA-256:
+
+```sh
+sha256sum app/build/outputs/apk/release/app-release.apk
+```
+
+5. Keep the previous APK. Copy the new APK to a safe place with the version
+in its name, for example `hnesslink-1.0.3.apk`, and keep the old one.
+6. Install the new APK on the phone.
+7. Tag the version in git, for example `git tag v1.0.3`. Push only when you
+want the tag on GitHub.
+
 ## How to connect
 
 1. Switch the bike on and keep the phone near the bike.
@@ -73,6 +107,9 @@ Then run `./gradlew assembleRelease`. The signed APK is written to
    opens the main menu when the link is ready.
 4. When the bike turns off or moves out of range, HnessLink tries to reconnect
    for a short time. The trip ends by itself when the link drops.
+5. After the first connection, HnessLink saves the bike. When the bike powers
+   on again, the app scans and connects by itself. Use **Forget saved bike**
+on the Connection screen to stop automatic connect.
 
 ## Permissions
 

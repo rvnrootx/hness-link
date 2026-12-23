@@ -36,9 +36,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -57,7 +58,7 @@ import java.util.Locale
 private const val DETAIL_ACTIONS = 4
 private const val LIST_EXPORT_ROWS = 2
 
-/** RoadSync-style Trip History: list of automatic trips, then map and stats for one trip. */
+/** Trip History: a short trip list, then map and stats for one trip. */
 @Composable
 fun RidesScreen(vm: HnessViewModel) {
     val state by vm.ridesState.collectAsStateWithLifecycle()
@@ -65,7 +66,7 @@ fun RidesScreen(vm: HnessViewModel) {
     var selectedTripId by remember { mutableStateOf<Long?>(null) }
     var listSel by remember { mutableIntStateOf(0) }
     var detailSel by remember { mutableIntStateOf(0) }
-    var confirmDelete by remember { mutableStateOf(false) }
+    var deleteTarget by remember { mutableStateOf<Trip?>(null) }
     var deleteSel by remember { mutableIntStateOf(0) }
 
     val selectedTrip = trips.firstOrNull { it.id == selectedTripId }
@@ -73,7 +74,7 @@ fun RidesScreen(vm: HnessViewModel) {
         if (selectedTripId != null && selectedTrip == null) {
             selectedTripId = null
             detailSel = 0
-            confirmDelete = false
+            deleteTarget = null
         }
     }
 
@@ -81,19 +82,22 @@ fun RidesScreen(vm: HnessViewModel) {
     val safeListSel = if (listCount == 0) 0 else listSel.coerceIn(0, listCount - 1)
 
     val currentOnKey = rememberUpdatedState<(ScreenKeyEvent) -> Unit> { keyEvent ->
+        val target = deleteTarget
         when {
-            confirmDelete && selectedTrip != null -> when (keyEvent) {
+            target != null -> when (keyEvent) {
                 ScreenKeyEvent.UP, ScreenKeyEvent.DOWN -> deleteSel = if (deleteSel == 0) 1 else 0
                 ScreenKeyEvent.ENTER -> {
                     if (deleteSel == 1) {
-                        vm.deleteTrip(selectedTrip.id)
-                        selectedTripId = null
-                        detailSel = 0
+                        vm.deleteTrip(target.id)
+                        if (selectedTripId == target.id) {
+                            selectedTripId = null
+                            detailSel = 0
+                        }
                         listSel = 0
                     }
-                    confirmDelete = false
+                    deleteTarget = null
                 }
-                ScreenKeyEvent.BACK -> confirmDelete = false
+                ScreenKeyEvent.BACK -> deleteTarget = null
             }
             selectedTrip != null -> when (keyEvent) {
                 ScreenKeyEvent.UP -> detailSel = (detailSel - 1 + DETAIL_ACTIONS) % DETAIL_ACTIONS
@@ -103,7 +107,7 @@ fun RidesScreen(vm: HnessViewModel) {
                     1 -> vm.shareTrip(selectedTrip.id, ExportFormat.CSV)
                     2 -> {
                         deleteSel = 0
-                        confirmDelete = true
+                        deleteTarget = selectedTrip
                     }
                     3 -> {
                         selectedTripId = null
@@ -157,7 +161,7 @@ fun RidesScreen(vm: HnessViewModel) {
                 onExportCsv = { vm.shareTrip(selectedTrip.id, ExportFormat.CSV) },
                 onDelete = {
                     deleteSel = 0
-                    confirmDelete = true
+                    deleteTarget = selectedTrip
                 },
             )
         } else {
@@ -172,40 +176,54 @@ fun RidesScreen(vm: HnessViewModel) {
                     selectedTripId = trip.id
                     detailSel = 0
                 },
+                onDeleteTrip = { trip ->
+                    deleteSel = 0
+                    deleteTarget = trip
+                },
             )
         }
     }
 
-    if (confirmDelete && selectedTrip != null) {
+    val target = deleteTarget
+    if (target != null) {
         AlertDialog(
-            onDismissRequest = { confirmDelete = false },
+            onDismissRequest = { deleteTarget = null },
+            containerColor = HnessColors.Surface,
+            titleContentColor = HnessColors.TextPrimary,
+            textContentColor = HnessColors.TextPrimary,
             title = { Text(stringResource(R.string.trip_delete_title)) },
             text = {
                 Column {
-                    Text(stringResource(R.string.trip_delete_body))
+                    Text(
+                        text = stringResource(R.string.trip_delete_body),
+                        fontSize = 17.sp,
+                        color = HnessColors.TextPrimary,
+                    )
                     Spacer(Modifier.height(14.dp))
                     DialogChoiceRow(
                         label = stringResource(R.string.common_cancel),
                         selected = deleteSel == 0,
                         color = HnessColors.TextPrimary,
-                    ) { confirmDelete = false }
+                    ) { deleteTarget = null }
                     Spacer(Modifier.height(8.dp))
                     DialogChoiceRow(
                         label = stringResource(R.string.trip_delete),
                         selected = deleteSel == 1,
                         color = HnessColors.Red,
                     ) {
-                        vm.deleteTrip(selectedTrip.id)
-                        selectedTripId = null
-                        detailSel = 0
+                        vm.deleteTrip(target.id)
+                        if (selectedTripId == target.id) {
+                            selectedTripId = null
+                            detailSel = 0
+                        }
                         listSel = 0
-                        confirmDelete = false
+                        deleteTarget = null
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { confirmDelete = false }) {
-                    Text(stringResource(R.string.common_close))
+                TextButton(onClick = { deleteTarget = null }) {
+                    Text(stringResource(R.string.common_close), color = HnessColors.Accent)
                 }
             },
         )
@@ -222,15 +240,16 @@ private fun DialogChoiceRow(
     val shape = RoundedCornerShape(10.dp)
     Text(
         text = label,
-        fontSize = 20.sp,
+        fontSize = 19.sp,
+        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         color = color,
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
             .background(if (selected) HnessColors.SelectedSurface else Color.Transparent)
-            .selectedBorder(selected, shape)
+            .then(if (selected) Modifier.border(2.dp, HnessColors.Accent, shape) else Modifier)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 12.dp),
     )
 }
 
@@ -243,33 +262,25 @@ private fun TripList(
     onExportAllGpx: () -> Unit,
     onExportAllCsv: () -> Unit,
     onOpenTrip: (Trip) -> Unit,
+    onDeleteTrip: (Trip) -> Unit,
 ) {
+    val compact = LocalConfiguration.current.screenHeightDp < 480
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RsBackButton(onClick = onBack)
-            Spacer(Modifier.size(14.dp))
-            Text(
-                text = stringResource(R.string.rs_trip_history),
-                fontSize = 30.sp,
-                fontWeight = FontWeight.Bold,
-                color = HnessColors.TextPrimary,
-            )
-        }
+        HnHeader(
+            title = stringResource(R.string.rs_trip_history),
+            onBack = onBack,
+            compact = compact,
+        )
         if (activeKm != null) {
             Text(
                 text = stringResource(
                     R.string.trip_recording_stats,
                     String.format(Locale.US, "%.1f", activeKm),
                 ),
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Medium,
-                color = HnessColors.Mint,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = HnessColors.Accent,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 2.dp),
             )
         }
         if (trips.isEmpty()) {
@@ -283,16 +294,17 @@ private fun TripList(
             ) {
                 Text(
                     text = stringResource(R.string.rs_no_rides),
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
                     color = HnessColors.TextPrimary,
+                    textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = stringResource(R.string.trip_no_trips_hint),
-                    fontSize = 18.sp,
+                    fontSize = 17.sp,
                     color = HnessColors.TextSecondary,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    textAlign = TextAlign.Center,
                 )
             }
         } else {
@@ -303,20 +315,20 @@ private fun TripList(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
                     start = 20.dp,
                     end = 20.dp,
-                    top = 8.dp,
-                    bottom = 24.dp,
+                    top = 6.dp,
+                    bottom = 20.dp,
                 ),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item {
-                    RsListTile(
+                    HnListRow(
                         title = stringResource(R.string.trip_export_all_gpx),
                         selected = selected == 0,
                         onClick = onExportAllGpx,
                     )
                 }
                 item {
-                    RsListTile(
+                    HnListRow(
                         title = stringResource(R.string.trip_export_all_csv),
                         selected = selected == 1,
                         onClick = onExportAllCsv,
@@ -327,6 +339,7 @@ private fun TripList(
                         trip = trip,
                         selected = selected == LIST_EXPORT_ROWS + index,
                         onClick = { onOpenTrip(trip) },
+                        onDelete = { onDeleteTrip(trip) },
                     )
                 }
             }
@@ -335,8 +348,13 @@ private fun TripList(
 }
 
 @Composable
-private fun TripRow(trip: Trip, selected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
+private fun TripRow(
+    trip: Trip,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val shape = RoundedCornerShape(16.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -344,19 +362,33 @@ private fun TripRow(trip: Trip, selected: Boolean, onClick: () -> Unit) {
             .background(tileColor(selected))
             .selectedBorder(selected, shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 16.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = Formatters.longDate(trip.startedAt),
-                fontSize = 19.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = HnessColors.TextPrimary,
                 modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
+                text = stringResource(R.string.trip_delete),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = HnessColors.Red,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(HnessColors.SurfaceVariant)
+                    .clickable(onClick = onDelete)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+            )
+            Spacer(Modifier.size(8.dp))
+            Text(
                 text = Formatters.shortTime(trip.startedAt),
-                fontSize = 17.sp,
+                fontSize = 16.sp,
                 color = HnessColors.TextSecondary,
             )
         }
@@ -364,12 +396,12 @@ private fun TripRow(trip: Trip, selected: Boolean, onClick: () -> Unit) {
         Text(
             text = "${placeLabel(trip.startPlace, trip.startLat, trip.startLon)} → " +
                 placeLabel(trip.endPlace, trip.endLat, trip.endLon),
-            fontSize = 17.sp,
+            fontSize = 16.sp,
             color = HnessColors.TextSecondary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(5.dp))
         Text(
             text = String.format(
                 Locale.US,
@@ -378,16 +410,17 @@ private fun TripRow(trip: Trip, selected: Boolean, onClick: () -> Unit) {
                 Formatters.durationHm(trip.durationMs),
                 trip.avgSpeedKmh,
             ),
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
             color = HnessColors.TextPrimary,
         )
         if (trip.endedOnPowerOff) {
             Spacer(Modifier.height(4.dp))
             Text(
                 text = stringResource(R.string.trip_ended_power_off),
-                fontSize = 15.sp,
-                color = HnessColors.Yellow,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = HnessColors.Warning,
             )
         }
     }
@@ -403,34 +436,18 @@ private fun TripDetail(
     onExportCsv: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val context = LocalContext.current
+    val compact = LocalConfiguration.current.screenHeightDp < 480
     val track by produceState(initialValue = emptyList<TrackPoint>(), key1 = trip.id) {
         value = withContext(Dispatchers.IO) { vm.tripTrack(trip.id) }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RsBackButton(onClick = onBack)
-            Spacer(Modifier.size(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = Formatters.longDate(trip.startedAt),
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = HnessColors.TextPrimary,
-                )
-                Text(
-                    text = Formatters.clockTime(trip.startedAt),
-                    fontSize = 17.sp,
-                    color = HnessColors.TextSecondary,
-                )
-            }
-        }
+        HnHeader(
+            title = Formatters.longDate(trip.startedAt),
+            subtitle = Formatters.clockTime(trip.startedAt),
+            onBack = onBack,
+            compact = compact,
+        )
 
         Column(
             modifier = Modifier
@@ -442,9 +459,10 @@ private fun TripDetail(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(240.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(HnessColors.Surface),
+                    .height(if (compact) 150.dp else 220.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(HnessColors.Surface)
+                    .border(1.dp, HnessColors.Outline, RoundedCornerShape(18.dp)),
             ) {
                 if (track.size >= 2) {
                     key(trip.id) {
@@ -457,21 +475,22 @@ private fun TripDetail(
                 } else {
                     Text(
                         text = stringResource(R.string.trip_no_map_data),
-                        fontSize = 18.sp,
+                        fontSize = 17.sp,
                         color = HnessColors.TextSecondary,
                         modifier = Modifier.align(Alignment.Center),
                     )
                 }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
                     .background(HnessColors.Surface)
-                    .padding(horizontal = 12.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                    .border(1.dp, HnessColors.Outline, RoundedCornerShape(16.dp))
+                    .padding(horizontal = 12.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(modifier = Modifier.fillMaxWidth()) {
                     DetailStat(
@@ -498,14 +517,15 @@ private fun TripDetail(
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
                     .background(HnessColors.Surface)
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                    .border(1.dp, HnessColors.Outline, RoundedCornerShape(16.dp))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
                 PlaceLine(
                     label = stringResource(R.string.trip_start_place),
@@ -520,38 +540,41 @@ private fun TripDetail(
                     Spacer(Modifier.height(10.dp))
                     Text(
                         text = stringResource(R.string.trip_ended_power_off),
-                        fontSize = 17.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
-                        color = HnessColors.Yellow,
+                        color = HnessColors.Warning,
                     )
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
 
-            RsListTile(
-                title = stringResource(R.string.trip_export),
-                selected = detailSel == 0,
-                onClick = onExportGpx,
-            )
-            Spacer(Modifier.height(10.dp))
-            RsListTile(
-                title = stringResource(R.string.trip_export_csv),
-                selected = detailSel == 1,
-                onClick = onExportCsv,
-            )
-            Spacer(Modifier.height(10.dp))
-            RsListTile(
-                title = stringResource(R.string.trip_delete),
-                selected = detailSel == 2,
-                onClick = onDelete,
-            )
-            Spacer(Modifier.height(10.dp))
-            RsListTile(
-                title = stringResource(R.string.common_back),
-                selected = detailSel == 3,
-                onClick = onBack,
-            )
-            Spacer(Modifier.height(24.dp))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                HnListRow(
+                    title = stringResource(R.string.trip_export),
+                    selected = detailSel == 0,
+                    onClick = onExportGpx,
+                )
+                HnListRow(
+                    title = stringResource(R.string.trip_export_csv),
+                    selected = detailSel == 1,
+                    onClick = onExportCsv,
+                )
+                HnListRow(
+                    title = stringResource(R.string.trip_delete),
+                    selected = detailSel == 2,
+                    destructive = true,
+                    onClick = onDelete,
+                )
+                HnListRow(
+                    title = stringResource(R.string.common_back),
+                    selected = detailSel == 3,
+                    onClick = onBack,
+                )
+            }
+            Spacer(Modifier.height(20.dp))
         }
     }
 }
@@ -564,18 +587,18 @@ private fun DetailStat(value: String, label: String, modifier: Modifier = Modifi
     ) {
         Text(
             text = value,
-            fontSize = 28.sp,
+            fontSize = 27.sp,
             fontWeight = FontWeight.Bold,
             color = HnessColors.TextPrimary,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = label,
-            fontSize = 15.sp,
+            fontSize = 14.sp,
             color = HnessColors.TextSecondary,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -587,13 +610,13 @@ private fun PlaceLine(label: String, value: String) {
     Row(verticalAlignment = Alignment.Top) {
         Text(
             text = label,
-            fontSize = 17.sp,
+            fontSize = 16.sp,
             color = HnessColors.TextSecondary,
             modifier = Modifier.padding(end = 12.dp),
         )
         Text(
             text = value,
-            fontSize = 18.sp,
+            fontSize = 17.sp,
             fontWeight = FontWeight.Medium,
             color = HnessColors.TextPrimary,
             modifier = Modifier.weight(1f),

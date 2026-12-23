@@ -2,6 +2,7 @@ package com.hnesslink.ride
 
 import android.content.Context
 import android.location.Geocoder
+import com.hnesslink.AppSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -23,8 +24,14 @@ object PlaceResolver {
     fun formatCoords(lat: Double, lon: Double): String =
         String.format(Locale.US, "%.4f, %.4f", lat, lon)
 
-    suspend fun resolve(context: Context, lat: Double, lon: Double): String {
+    suspend fun resolve(
+        context: Context,
+        lat: Double,
+        lon: Double,
+        networkEnabled: Boolean = AppSettings(context).state.value.networkEnabled,
+    ): String {
         val fallback = formatCoords(lat, lon)
+        if (!networkEnabled) return fallback
         val androidPlace = withContext(Dispatchers.IO) {
             withTimeoutOrNull(3_500L) { geocodeAndroid(context, lat, lon) }
         }

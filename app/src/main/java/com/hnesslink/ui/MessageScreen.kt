@@ -16,8 +16,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -47,7 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hnesslink.R
 import com.hnesslink.ui.theme.HnessColors
 
-/** RoadSync-style message screen: sender, body and dismiss/reply tiles. */
+/** Message screen: one unread message at a time, with Dismiss and Reply. */
 @Composable
 fun MessageScreen(vm: HnessViewModel) {
     val state by vm.mainState.collectAsStateWithLifecycle()
@@ -146,17 +147,13 @@ fun MessageScreen(vm: HnessViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .background(HnessColors.Background)
-            .statusBarsPadding()
-            .padding(horizontal = 20.dp),
+            .statusBarsPadding(),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RsBackButton(onClick = vm::back)
-        }
+        HnHeader(
+            title = stringResource(R.string.rs_message),
+            onBack = vm::back,
+            compact = compact,
+        )
 
         if (active != null || smsMode) {
             val sender = active?.sender ?: shownSms?.sender.orEmpty()
@@ -165,16 +162,17 @@ fun MessageScreen(vm: HnessViewModel) {
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                RsAvatar(name = sender)
-                Spacer(Modifier.height(24.dp))
+                HnAvatar(name = sender, size = if (compact) 80 else 108)
+                Spacer(Modifier.height(if (compact) 8.dp else 18.dp))
                 Text(
                     text = sender.ifBlank { stringResource(R.string.comm_unknown) },
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = if (compact) 25.sp else 30.sp,
+                    fontWeight = FontWeight.Bold,
                     color = HnessColors.TextPrimary,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
@@ -183,120 +181,142 @@ fun MessageScreen(vm: HnessViewModel) {
                 Text(
                     text = stringResource(R.string.rs_message_tag) +
                         if (visibleSms.size > 1) "  ${safeSmsIndex + 1}/${visibleSms.size}" else "",
-                    fontSize = 22.sp,
+                    fontSize = 18.sp,
                     color = HnessColors.TextSecondary,
                 )
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
                 Text(
                     text = body,
-                    fontSize = 22.sp,
+                    fontSize = if (compact) 19.sp else 21.sp,
                     color = HnessColors.TextPrimary,
                     textAlign = TextAlign.Center,
                     maxLines = 6,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 10.dp),
+                    modifier = Modifier.padding(horizontal = 6.dp),
                 )
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                RsActionTile(
+                HnActionButton(
                     onClick = { dismissCurrent() },
                     modifier = Modifier.weight(1f),
-                    containerColor = HnessColors.Surface,
-                    height = if (compact) 80 else 108,
+                    containerColor = HnessColors.SurfaceVariant,
+                    height = if (compact) 72 else 92,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(CircleShape)
-                            .background(HnessColors.Red),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             painter = painterResource(R.drawable.ic_close),
-                            contentDescription = stringResource(R.string.common_close),
-                            tint = Color.White,
-                            modifier = Modifier.size(30.dp),
+                            contentDescription = null,
+                            tint = HnessColors.TextPrimary,
+                            modifier = Modifier.size(24.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.comm_dismiss),
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = HnessColors.TextPrimary,
                         )
                     }
                 }
-                RsActionTile(
+                HnActionButton(
                     onClick = { openReplyPicker(active?.sender ?: shownSms?.address) },
                     modifier = Modifier.weight(1f),
-                    containerColor = HnessColors.Green,
-                    height = if (compact) 80 else 108,
+                    containerColor = HnessColors.Accent,
+                    height = if (compact) 72 else 92,
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_reply),
-                        contentDescription = stringResource(R.string.comm_open_reply),
-                        tint = Color.White,
-                        modifier = Modifier.size(44.dp),
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_reply),
+                            contentDescription = null,
+                            tint = HnessColors.OnAccent,
+                            modifier = Modifier.size(24.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.comm_open_reply),
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = HnessColors.OnAccent,
+                        )
+                    }
                 }
             }
-            Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
-            RsReturnTile(
+            Spacer(Modifier.height(if (compact) 8.dp else 12.dp))
+            HnBackTile(
                 onClick = {
                     if (active != null) vm.dismissActiveMessage()
                     vm.back()
                 },
-                height = if (compact) 76 else 96,
+                modifier = Modifier.padding(horizontal = 20.dp),
+                height = if (compact) 56 else 64,
             )
         } else {
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(150.dp)
-                        .clip(CircleShape)
+                        .size(if (compact) 84.dp else 108.dp)
+                        .clip(RoundedCornerShape(24.dp))
                         .background(HnessColors.Surface),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_message),
                         contentDescription = null,
-                        tint = HnessColors.Blue,
-                        modifier = Modifier.size(64.dp),
+                        tint = HnessColors.Accent,
+                        modifier = Modifier.size(if (compact) 42.dp else 54.dp),
                     )
                 }
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(if (compact) 10.dp else 18.dp))
                 Text(
                     text = stringResource(R.string.comm_no_messages),
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = if (compact) 24.sp else 28.sp,
+                    fontWeight = FontWeight.Bold,
                     color = HnessColors.TextPrimary,
                     textAlign = TextAlign.Center,
                 )
             }
-            RsReturnTile(onClick = vm::back, height = if (compact) 76 else 96)
+            HnBackTile(
+                onClick = vm::back,
+                modifier = Modifier.padding(horizontal = 20.dp),
+                height = if (compact) 56 else 64,
+            )
         }
-        Spacer(Modifier.height(if (compact) 8.dp else 20.dp))
+        Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
     }
 
     if (showReplies) {
         AlertDialog(
             onDismissRequest = { showReplies = false },
+            containerColor = HnessColors.Surface,
+            titleContentColor = HnessColors.TextPrimary,
+            textContentColor = HnessColors.TextPrimary,
             title = { Text(stringResource(R.string.comm_quick_reply)) },
             text = {
-                Column {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     replies.forEachIndexed { index, reply ->
                         Text(
                             text = reply,
-                            fontSize = 19.sp,
-                            color = if (index == safeReplyIndex) HnessColors.Mint else HnessColors.TextPrimary,
+                            fontSize = 18.sp,
+                            color = if (index == safeReplyIndex) HnessColors.Accent else HnessColors.TextPrimary,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(
-                                    if (index == safeReplyIndex) HnessColors.SurfaceVariant else Color.Transparent,
+                                    if (index == safeReplyIndex) HnessColors.SelectedSurface else Color.Transparent,
                                 )
                                 .clickable {
                                     vm.sendQuickReply(replyTo.orEmpty(), reply)
@@ -304,14 +324,14 @@ fun MessageScreen(vm: HnessViewModel) {
                                     shownSms?.let { dismissedKeys = dismissedKeys + it.timeMs }
                                     showReplies = false
                                 }
-                                .padding(horizontal = 8.dp, vertical = 12.dp),
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
                         )
                     }
                 }
             },
             confirmButton = {
                 TextButton(onClick = { showReplies = false }) {
-                    Text(stringResource(R.string.common_close))
+                    Text(stringResource(R.string.common_close), color = HnessColors.Accent)
                 }
             },
         )

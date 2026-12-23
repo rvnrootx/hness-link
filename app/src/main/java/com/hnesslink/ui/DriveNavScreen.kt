@@ -2,7 +2,6 @@ package com.hnesslink.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,7 +51,7 @@ private fun turnIcon(instruction: String): Int = when (turnTypeFor(instruction))
     TurnType.STRAIGHT -> R.drawable.ic_turn_straight
 }
 
-/** RoadSync-style navigation screen: live map, big turn arrow and destination choices. */
+/** Navigation screen: live map, big turn guidance, and a short destination list. */
 @Composable
 fun DriveNavScreen(vm: HnessViewModel) {
     val state by vm.mainState.collectAsStateWithLifecycle()
@@ -102,7 +101,9 @@ fun DriveNavScreen(vm: HnessViewModel) {
     }
     LaunchedEffect(safeSelected) {
         try {
-            scrollState.animateScrollTo((safeSelected * 108 * density.density).toInt())
+            scrollState.animateScrollTo(
+                (safeSelected * (if (compact) 76 else 88) * density.density).toInt(),
+            )
         } catch (_: Exception) {
             // Ignore scroll errors on a short screen.
         }
@@ -112,25 +113,22 @@ fun DriveNavScreen(vm: HnessViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .background(HnessColors.Background)
-            .statusBarsPadding()
-            .padding(horizontal = 20.dp),
+            .statusBarsPadding(),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = if (compact) 4.dp else 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RsBackButton(onClick = vm::back)
-        }
+        HnHeader(
+            title = stringResource(R.string.rs_navigation),
+            onBack = vm::back,
+            compact = compact,
+        )
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = if (compact) 6.dp else 12.dp)
-                .height((if (compact) 116 else 200).dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(HnessColors.Surface),
+                .padding(horizontal = 20.dp)
+                .height((if (compact) 104 else 176).dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(HnessColors.Surface)
+                .border(1.dp, HnessColors.Outline, RoundedCornerShape(18.dp)),
         ) {
             LiveMapPreview(vm, Modifier.fillMaxSize(), mini = false)
             if (live.hasFix) {
@@ -141,178 +139,160 @@ fun DriveNavScreen(vm: HnessViewModel) {
                         live.speedKmh,
                         compassLabel(live.headingDeg),
                     ),
-                    fontSize = 20.sp,
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
+                    color = HnessColors.TextPrimary,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(12.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xCC0B100F))
+                        .padding(10.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(HnessColors.Background.copy(alpha = 0.85f))
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             } else if (!live.tracking) {
                 Text(
                     text = stringResource(R.string.nav_waiting_gps),
-                    fontSize = 18.sp,
+                    fontSize = 17.sp,
                     color = HnessColors.TextSecondary,
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xCC0B100F))
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(HnessColors.Background.copy(alpha = 0.85f))
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                 )
             }
         }
-        Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
+        Spacer(Modifier.height(if (compact) 6.dp else 10.dp))
 
         Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(scrollState),
+                .verticalScroll(scrollState)
+                .padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (info != null && !info.voiceOnly) {
                 Icon(
                     painter = painterResource(turnIcon(info.instruction)),
                     contentDescription = null,
-                    tint = HnessColors.TextPrimary,
-                    modifier = Modifier.size((if (compact) 72 else 110).dp),
+                    tint = HnessColors.Accent,
+                    modifier = Modifier.size((if (compact) 64 else 96).dp),
                 )
-                Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
+                Spacer(Modifier.height(if (compact) 4.dp else 10.dp))
                 Text(
                     text = info.instruction,
-                    fontSize = if (compact) 26.sp else 32.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = if (compact) 24.sp else 30.sp,
+                    fontWeight = FontWeight.Bold,
                     color = HnessColors.TextPrimary,
                     textAlign = TextAlign.Center,
                 )
                 if (info.distance.isNotBlank()) {
                     Text(
                         text = info.distance,
-                        fontSize = if (compact) 22.sp else 28.sp,
+                        fontSize = if (compact) 20.sp else 24.sp,
                         color = HnessColors.TextSecondary,
                         textAlign = TextAlign.Center,
                     )
                 }
                 if (info.eta.isNotBlank()) {
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         text = stringResource(R.string.nav_eta, info.eta),
-                        fontSize = 20.sp,
+                        fontSize = 18.sp,
                         color = HnessColors.TextSecondary,
                     )
                 }
             } else {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
                 Icon(
                     painter = painterResource(R.drawable.ic_nav_arrow),
                     contentDescription = null,
-                    tint = HnessColors.Mint,
-                    modifier = Modifier.size((if (compact) 56 else 84).dp),
+                    tint = HnessColors.Accent,
+                    modifier = Modifier.size((if (compact) 52 else 72).dp),
                 )
-                Spacer(Modifier.height(if (compact) 4.dp else 10.dp))
+                Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
                 Text(
-                    text = stringResource(if (info?.voiceOnly == true) R.string.nav_voice_only else R.string.rs_no_navigation),
-                    fontSize = if (compact) 22.sp else 28.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    text = stringResource(
+                        if (info?.voiceOnly == true) R.string.nav_voice_only else R.string.rs_no_navigation,
+                    ),
+                    fontSize = if (compact) 22.sp else 26.sp,
+                    fontWeight = FontWeight.Bold,
                     color = HnessColors.TextPrimary,
                     textAlign = TextAlign.Center,
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = stringResource(R.string.rs_choose_destination),
-                    fontSize = 20.sp,
+                    fontSize = 18.sp,
                     color = HnessColors.TextSecondary,
                     textAlign = TextAlign.Center,
                 )
             }
 
-            Spacer(Modifier.height(if (compact) 10.dp else 20.dp))
+            Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
             if (info == null) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    RsSectionLabel(stringResource(R.string.nav_favorites))
+                    HnSectionLabel(stringResource(R.string.nav_favorites))
                     places.forEachIndexed { index, place ->
-                        RsListTile(
+                        HnListRow(
                             title = place.name,
                             subtitle = place.address.ifBlank { null },
                             selected = safeSelected == index,
                             onClick = { vm.startNavigationTo(place) },
                         )
                     }
-                    RsListTile(
+                    HnListRow(
                         title = stringResource(R.string.rs_search_destination),
                         subtitle = stringResource(R.string.rs_open_map_app),
                         selected = safeSelected == places.size,
                         onClick = vm::startNavigationApp,
                     )
-                    RsListTile(
+                    HnListRow(
                         title = stringResource(R.string.rs_ask_assistant),
                         subtitle = stringResource(R.string.rs_assistant),
                         selected = safeSelected == places.size + 1,
                         onClick = vm::openGoogleAssistant,
                     )
                 }
-                Spacer(Modifier.height(18.dp))
-                RsSectionLabel(stringResource(R.string.nav_nearby))
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(if (compact) 8.dp else 14.dp))
+                HnSectionLabel(stringResource(R.string.nav_nearby))
+                Spacer(Modifier.height(4.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     nearbyLabels.forEachIndexed { index, label ->
-                        val isSelected = safeSelected == places.size + 2 + index
-                        val shape = RoundedCornerShape(24.dp)
-                        Box(
-                            modifier = Modifier
-                                .clip(shape)
-                                .background(tileColor(isSelected))
-                                .selectedBorder(isSelected, shape)
-                                .clickable { vm.searchNearby(label) }
-                                .padding(horizontal = 22.dp, vertical = 16.dp),
-                        ) {
-                            Text(
-                                text = label,
-                                fontSize = 20.sp,
-                                color = HnessColors.TextPrimary,
-                            )
-                        }
+                        HnChip(
+                            label = label,
+                            selected = safeSelected == places.size + 2 + index,
+                            onClick = { vm.searchNearby(label) },
+                        )
                     }
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
             } else {
-                RsActionTile(
+                HnButton(
+                    text = stringResource(R.string.nav_cancel),
                     onClick = vm::cancelNavigation,
-                    modifier = Modifier.fillMaxWidth(),
                     containerColor = HnessColors.Red,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_close),
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(28.dp),
-                        )
-                        Spacer(Modifier.size(12.dp))
-                        Text(
-                            text = stringResource(R.string.nav_cancel),
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
-                        )
-                    }
-                }
+                    contentColor = Color(0xFF1B0505),
+                    height = if (compact) 68 else 80,
+                )
             }
         }
 
-        Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
-        RsReturnTile(onClick = vm::back, height = if (compact) 76 else 96)
-        Spacer(Modifier.height(if (compact) 8.dp else 20.dp))
+        Spacer(Modifier.height(if (compact) 6.dp else 10.dp))
+        HnBackTile(
+            onClick = vm::back,
+            modifier = Modifier.padding(horizontal = 20.dp),
+            height = if (compact) 56 else 64,
+        )
+        Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
     }
 }

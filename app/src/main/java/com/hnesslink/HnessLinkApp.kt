@@ -67,6 +67,11 @@ class HnessLinkApp : Application() {
 
     /** Fetch current weather at the last known location. Safe to call from the UI. */
     fun refreshWeather() {
+        if (!settings.state.value.networkEnabled) {
+            weatherService.setMessage("Network use is off in Settings.")
+            Logger.info("Weather skipped: network use is off.")
+            return
+        }
         weatherService.markLoading()
         appScope.launch {
             val location = lastKnownLocation()

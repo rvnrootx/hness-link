@@ -33,6 +33,8 @@ data class AppSettingsState(
     val mapApp: MapApp = MapApp.ANY,
     val musicAppPackage: String = "",
     val fontSize: FontSizeSetting = FontSizeSetting.NORMAL,
+    val networkEnabled: Boolean = true,
+    val keepScreenOn: Boolean = false,
 )
 
 /** Small app-wide settings store backed by SharedPreferences. */
@@ -45,6 +47,8 @@ class AppSettings(context: Context) {
             mapApp = MapApp.fromId(prefs.getString(KEY_MAP_APP, null)),
             musicAppPackage = prefs.getString(KEY_MUSIC_APP, "").orEmpty(),
             fontSize = FontSizeSetting.fromId(prefs.getString(KEY_FONT_SIZE, null)),
+            networkEnabled = prefs.getBoolean(KEY_NETWORK_ENABLED, true),
+            keepScreenOn = prefs.getBoolean(KEY_KEEP_SCREEN_ON, false),
         ),
     )
     val state: StateFlow<AppSettingsState> = _state.asStateFlow()
@@ -64,10 +68,22 @@ class AppSettings(context: Context) {
         _state.value = _state.value.copy(fontSize = size)
     }
 
+    fun setNetworkEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_NETWORK_ENABLED, enabled).apply()
+        _state.value = _state.value.copy(networkEnabled = enabled)
+    }
+
+    fun setKeepScreenOn(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON, enabled).apply()
+        _state.value = _state.value.copy(keepScreenOn = enabled)
+    }
+
     companion object {
         private const val PREFS_NAME = "hnesslink_settings"
         private const val KEY_MAP_APP = "map_app"
         private const val KEY_MUSIC_APP = "music_app"
         private const val KEY_FONT_SIZE = "font_size"
+        private const val KEY_NETWORK_ENABLED = "network_enabled"
+        private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
     }
 }

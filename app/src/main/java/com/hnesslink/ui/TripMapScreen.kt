@@ -2,9 +2,9 @@ package com.hnesslink.ui
 
 import android.content.Context
 import android.graphics.Paint
-import android.preference.PreferenceManager
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.DrawableCompat
+import com.hnesslink.AppSettings
 import com.hnesslink.ride.TrackPoint
 import com.hnesslink.ride.Trip
 import org.osmdroid.config.Configuration
@@ -31,9 +31,9 @@ data class ColoredSegment(
 object TripMapColors {
     const val SLOW_MAX_KMH = 30.0
     const val FAST_MIN_KMH = 60.0
-    const val SLOW_COLOR = 0xFF2ECC71.toInt()
-    const val MEDIUM_COLOR = 0xFFF1C40F.toInt()
-    const val FAST_COLOR = 0xFFE74C3C.toInt()
+    const val SLOW_COLOR = 0xFF53C8FF.toInt()
+    const val MEDIUM_COLOR = 0xFFFFC857.toInt()
+    const val FAST_COLOR = 0xFFFF6B6B.toInt()
 
     /** Under 30 km/h is slow (green), 30-60 is medium (yellow), over 60 is fast (red). */
     fun bandForSpeedKmh(speedKmh: Double): SpeedBand = when {
@@ -73,11 +73,15 @@ object TripMapColors {
     }
 }
 
-internal fun configureOsmdroid(context: Context) {
+internal fun configureOsmdroid(
+    context: Context,
+    networkEnabled: Boolean = AppSettings(context).state.value.networkEnabled,
+) {
     try {
         val config = Configuration.getInstance()
-        config.load(context, PreferenceManager.getDefaultSharedPreferences(context))
+        config.load(context, context.getSharedPreferences("osmdroid", Context.MODE_PRIVATE))
         config.userAgentValue = context.packageName
+        config.setTileDownloadThreads(if (networkEnabled) 1.toShort() else 0.toShort())
         val base = File(context.filesDir, "osmdroid")
         val tiles = File(base, "tiles")
         tiles.mkdirs()
@@ -88,7 +92,7 @@ internal fun configureOsmdroid(context: Context) {
     }
 }
 
-/** Full-screen ride map with one mint route line, like the RoadSync Rides screen. */
+/** Ride map with a single clean route line in the HnessLink accent colour. */
 internal fun buildRideMap(context: Context, track: List<TrackPoint>, tripId: Long): MapView {
     configureOsmdroid(context)
     val map = MapView(context)
@@ -129,7 +133,7 @@ internal fun buildRideMap(context: Context, track: List<TrackPoint>, tripId: Lon
     return map
 }
 
-private const val RIDE_ROUTE_COLOR = 0xFF2BE08F.toInt()
+private const val RIDE_ROUTE_COLOR = 0xFF53C8FF.toInt()
 
 internal fun buildTripMap(context: Context, trip: Trip): MapView {
     configureOsmdroid(context)

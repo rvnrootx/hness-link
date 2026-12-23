@@ -31,6 +31,9 @@ data class BikeConnectionState(
     val navigationDisplayEnabled: Boolean = false,
     val navigationInfo: NavigationInfo? = null,
     val navigationScreenActive: Boolean = false,
+    val savedBikeName: String? = null,
+    val rssi: Int? = null,
+    val lastDataAtMs: Long = 0L,
 ) {
     /** A session is running for scanning, connecting, reconnecting or connected. */
     val isActive: Boolean

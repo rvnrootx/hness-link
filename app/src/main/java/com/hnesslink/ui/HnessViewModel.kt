@@ -89,6 +89,9 @@ data class ConnectionUiState(
     val hasBackgroundLocationPermission: Boolean = false,
     val notificationAccess: Boolean = false,
     val protocolConfigured: Boolean = true,
+    val savedBikeName: String? = null,
+    val rssi: Int? = null,
+    val lastDataAtMs: Long = 0L,
 )
 
 data class RecentCall(
@@ -291,6 +294,7 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel(), BikeKeyHandle
         }
         refreshSystemState()
         refreshSettingsExtras()
+        autoConnectIfSaved()
     }
 
     override fun onCleared() {
@@ -348,6 +352,9 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel(), BikeKeyHandle
             hasBackgroundLocationPermission = com.hnesslink.ble.BlePermissions.hasBackgroundLocation(app),
             notificationAccess = notificationListenerEnabled(),
             protocolConfigured = state.protocolConfigured,
+            savedBikeName = state.savedBikeName,
+            rssi = state.rssi,
+            lastDataAtMs = state.lastDataAtMs,
         )
     }
 
@@ -594,12 +601,41 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel(), BikeKeyHandle
     // Connection actions
     // ---------------------------------------------------------------------
 
+    private var userStoppedAutoConnect = false
+
     fun startScan() {
+        userStoppedAutoConnect = false
         ble.startScan()
     }
 
     fun stopSession() {
+        userStoppedAutoConnect = true
         ble.stopSession()
+    }
+
+    /** Connects to the saved bike by itself when it is powered on. */
+    fun autoConnectIfSaved() {
+        if (userStoppedAutoConnect) return
+        ble.autoConnectIfSaved()
+    }
+
+    fun forgetSavedBike() {
+        userStoppedAutoConnect = false
+        ble.forgetSavedBike()
+    }
+
+    fun testConnection() {
+        if (!ble.testConnection()) {
+            try {
+                android.widget.Toast.makeText(
+                    app,
+                    app.getString(R.string.conn_test_not_connected),
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            } catch (_: Exception) {
+                // Toast is best effort.
+            }
+        }
     }
 
     // ---------------------------------------------------------------------
@@ -676,7 +712,6 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel(), BikeKeyHandle
     /** Opens Google Assistant with the voice input screen. Falls back to other voice helpers. */
     fun openGoogleAssistant() {
         val candidates = listOf(
-            Intent(Intent.ACTION_VOICE_COMMAND),
             Intent(Intent.ACTION_ASSIST).setPackage("com.google.android.googlequicksearchbox"),
             Intent(Intent.ACTION_ASSIST),
             Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(
@@ -695,6 +730,15 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel(), BikeKeyHandle
             }
         }
         Logger.error("Google Assistant could not open: no voice app found.")
+        try {
+            android.widget.Toast.makeText(
+                app,
+                app.getString(R.string.assistant_not_available),
+                android.widget.Toast.LENGTH_LONG,
+            ).show()
+        } catch (_: Exception) {
+            // Toast is only a best-effort message.
+        }
     }
 
     // ---------------------------------------------------------------------
@@ -1086,6 +1130,8 @@ class HnessViewModel(private val app: HnessLinkApp) : ViewModel(), BikeKeyHandle
 
     fun setMusicAppPackage(pkg: String) = app.settings.setMusicAppPackage(pkg)
     fun setFontSize(size: FontSizeSetting) = app.settings.setFontSize(size)
+    fun setNetworkEnabled(enabled: Boolean) = app.settings.setNetworkEnabled(enabled)
+    fun setKeepScreenOn(enabled: Boolean) = app.settings.setKeepScreenOn(enabled)
 
     fun mediaVolume(): Pair<Int, Int> {
         val manager = app.getSystemService(AudioManager::class.java) ?: return 0 to 0

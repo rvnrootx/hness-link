@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -32,9 +33,9 @@ data class LiveMapUiState(
     val hasFix: Boolean get() = latitude != null && longitude != null
 }
 
-private const val MAP_ROUTE_COLOR = 0xFF2BE08F.toInt()
-private const val MAP_MARKER_COLOR = 0xFF2BE08F.toInt()
-private const val MAP_DEST_COLOR = 0xFFFF7A33.toInt()
+private const val MAP_ROUTE_COLOR = 0xFF53C8FF.toInt()
+private const val MAP_MARKER_COLOR = 0xFF53C8FF.toInt()
+private const val MAP_DEST_COLOR = 0xFFFFC857.toInt()
 
 /** Eight-point compass label for a heading in degrees. */
 fun compassLabel(headingDeg: Float): String {
@@ -51,6 +52,8 @@ fun LiveMapPreview(
     mini: Boolean = true,
 ) {
     val live by vm.liveMapState.collectAsStateWithLifecycle()
+    val settings by vm.settingsState.collectAsStateWithLifecycle()
+    val networkEnabled = settings.settings.networkEnabled
     val lifecycleOwner = LocalLifecycleOwner.current
 
     // Track location only while the map is on screen and the app is in front.
@@ -74,11 +77,12 @@ fun LiveMapPreview(
         }
     }
 
-    AndroidView(
-        modifier = modifier.fillMaxSize(),
-        factory = { ctx ->
-            configureOsmdroid(ctx)
-            val map = MapView(ctx).apply {
+    key(networkEnabled) {
+        AndroidView(
+            modifier = modifier.fillMaxSize(),
+            factory = { ctx ->
+                configureOsmdroid(ctx, networkEnabled)
+                val map = (if (mini) PreviewMapView(ctx) else MapView(ctx)).apply {
                 setTileSource(TileSourceFactory.MAPNIK)
                 setMultiTouchControls(false)
                 setBuiltInZoomControls(false)
@@ -111,7 +115,8 @@ fun LiveMapPreview(
                 // Map may already be detached.
             }
         },
-    )
+        )
+    }
 }
 
 private class MapHolder(
@@ -187,6 +192,12 @@ private fun updateLiveMap(holder: MapHolder, live: LiveMapUiState) {
         holder.destinationAdded = false
         map.invalidate()
     }
+}
+
+/** Map view for the small menu preview. It ignores touches so the tile tap opens Navigation. */
+private class PreviewMapView(context: android.content.Context) : MapView(context) {
+    override fun onTouchEvent(event: android.view.MotionEvent?): Boolean = false
+    override fun dispatchTouchEvent(event: android.view.MotionEvent?): Boolean = false
 }
 
 private fun distanceMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Float {
